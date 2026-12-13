@@ -1,0 +1,31 @@
+#!/bin/zsh
+# Both packages come from one Godot export. No Apple credentials are needed.
+set -euo pipefail
+cd "${0:A:h:h:h}"
+out=${1:A}
+godot=${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}
+[[ "$("$godot" --version)" = 4.7.2.stable.official.ed1daf0bf ]]
+[[ ! -e "$out/universal" && ! -e "$out/m3" ]]
+mkdir -p "$out"/{universal,m3}
+plain="$out/universal/奶团飞车.app"
+tuned="$out/m3/奶团飞车.app"
+run_godot() {
+  local log="$out/$1.log"
+  shift
+  "$godot" --headless --path "$PWD" "$@" >"$log" 2>&1 || { tail -40 "$log"; return 1; }
+  if grep -m12 -E 'ERROR:|SCRIPT ERROR|SHADER ERROR' "$log"; then return 1; fi
+  tail -3 "$log"
+}
+run_godot import --import
+run_godot race --script res://race/check.gd
+run_godot audio --script res://ui/authoring/bankcheck.gd
+run_godot export --export-release macOS "$plain"
+codesign --force --sign - --timestamp=none "$plain"
+ditto --noextattr --norsrc "$plain" "$tuned"
+python3 -B production/macos/metal_profile.py "$tuned"
+codesign --force --sign - --timestamp=none "$tuned"
+python3 -B production/macos/verify_bundle.py "$out" | tee "$out/build.json"
+for product in universal m3; do
+  ditto -c -k --norsrc --noextattr --keepParent "$out/$product/奶团飞车.app" "$out/$product.zip"
+  shasum -a 256 "$out/$product.zip"
+done

@@ -14,3 +14,11 @@ __pycache__/
 *.blend[0-9]*
 *.blend@
 /export_credentials.cfg
+
+# macOS signing material belongs in the GitHub environment or Keychain.
+*.p8
+*.p12
+*.pfx
+*.keychain-db
+.env
+.env.*

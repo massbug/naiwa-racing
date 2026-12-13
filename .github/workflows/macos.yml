@@ -1,0 +1,115 @@
+name: Build and notarize Milky Rally
+on:
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: Sign with Developer ID and submit both DMGs to Apple
+        type: boolean
+        default: false
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: milky-rally-macos
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'massbug/naiwa-racing' && github.ref == 'refs/heads/main'
+    name: Godot 4.7.2 · test and export
+    runs-on: macos-15
+    timeout-minutes: 55
+    outputs:
+      build_attempt: ${{ steps.seal.outputs.attempt }}
+      m3: ${{ steps.seal.outputs.m3 }}
+      universal: ${{ steps.seal.outputs.universal }}
+      game: ${{ steps.seal.outputs.game }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install verified editor and export template
+        run: production/macos/install_engine
+      - name: Import, run race and sound tests, compare both exports
+        id: seal
+        run: |
+          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          production/macos/build "$RUNNER_TEMP/build"
+          cd "$RUNNER_TEMP/build"
+          for name in universal m3; do
+            echo "$name=$(shasum -a 256 "$name.zip" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          done
+          echo "game=$(python3 -c 'import json;print(json.load(open("build.json"))[0]["game_sha256"])')" >> "$GITHUB_OUTPUT"
+          echo "Source commit \`$GITHUB_SHA\`" >> "$GITHUB_STEP_SUMMARY"
+          shasum -a 256 universal.zip m3.zip >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: export-universal-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/build/universal.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: export-m3-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/build/m3.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  sign:
+    name: Developer ID · ${{ matrix.product }}
+    if: inputs.sign && github.ref == 'refs/heads/main' && github.repository == 'massbug/naiwa-racing'
+    needs: build
+    environment: macos-signing
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        product: [m3, universal]
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      PRODUCT: ${{ matrix.product }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            production/macos
+            production/tools
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: export-${{ matrix.product }}-${{ needs.build.outputs.build_attempt }}
+          path: ${{ runner.temp }}/incoming
+      - name: Verify same-run archive and obtain Apple intermediate
+        env:
+          EXPECTED: ${{ needs.build.outputs[matrix.product] }}
+        run: |
+          cd "$RUNNER_TEMP"
+          echo "$EXPECTED  incoming/$PRODUCT.zip" | shasum -a 256 -c -
+          ditto -x -k "incoming/$PRODUCT.zip" verified
+          curl --fail --silent --show-error --location --retry 4 \
+            https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o DeveloperIDG2CA.cer
+      - name: Verify game, sign, notarize, staple and assess the installed application
+        env:
+          GAME_SHA256: ${{ needs.build.outputs.game }}
+          APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APPLE_SIGNING_IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
+        run: python3 -B production/macos/sign.py
+      - name: Keep verified installer and Apple submission receipt
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: NaiwaRacing-macOS-${{ matrix.product }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/deliver/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0

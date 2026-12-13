@@ -1,0 +1,26 @@
+#!/bin/bash
+# Only for a clean hosted runner. Never replace someone's installed editor.
+set -euo pipefail
+[[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == macOS ]]
+root="$RUNNER_TEMP/engine"
+mkdir "$root"
+cd "$root"
+base=https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable
+curl --fail --location --silent --show-error --retry 4 "${base}_macos.universal.zip" -o editor.zip
+curl --fail --location --silent --show-error --retry 4 "${base}_export_templates.tpz" -o templates.tpz
+shasum -a 256 -c - <<'SUMS'
+c58a24e31d720be9d62f60cb5627c4e695fb72f21b0cfe1bc9ccaa9a3b3ba63e  editor.zip
+f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011  templates.tpz
+SUMS
+ditto -x -k editor.zip .
+unzip -p templates.tpz templates/macos.zip > macos.zip
+echo '88df5e2e6fee99088699be66e6d42e4da4fb0c5619d054297d755a49558a4792  macos.zip' | shasum -a 256 -c -
+templates="$HOME/Library/Application Support/Godot/export_templates/4.7.2.stable"
+mkdir -p "$templates"
+test ! -f "$templates/macos.zip"
+mv macos.zip "$templates/macos.zip"
+echo "GODOT=$root/Godot.app/Contents/MacOS/Godot" >> "$GITHUB_ENV"
+"$root/Godot.app/Contents/MacOS/Godot" --version
+if ! test -f /opt/homebrew/lib/libzstd.dylib; then
+  HOMEBREW_NO_AUTO_UPDATE=1 brew install zstd
+fi
