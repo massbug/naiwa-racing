@@ -1,2 +1,17 @@
 # Normalize EOL for all files that Git considers text files.
 * text=auto eol=lf
+
+# Engine resources, compressed route packets and editable workshop assets.
+*.scn binary
+*.res binary
+*.rte binary
+*.bin binary
+*.blend binary
+*.hdr binary
+*.woff binary
+*.ttf binary
+*.wav binary
+*.ogg binary
+*.webp binary
+*.jpg binary
+*.png binary

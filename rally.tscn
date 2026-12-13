@@ -1,0 +1,40 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://runtime/main.gd" id="1"]
+[ext_resource type="Script" path="res://landscape/stage.gd" id="2"]
+[ext_resource type="Script" path="res://runtime/chase.gd" id="3"]
+[ext_resource type="PackedScene" path="res://vehicles/Chassis0.scn" id="4"]
+[ext_resource type="PackedScene" path="res://vehicles/Chassis1.scn" id="5"]
+[ext_resource type="PackedScene" path="res://vehicles/Chassis2.scn" id="6"]
+[ext_resource type="PackedScene" path="res://vehicles/Chassis3.scn" id="7"]
+[ext_resource type="PackedScene" path="res://vehicles/Chassis4.scn" id="8"]
+
+[node name="NaiwaRacing" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Stage" type="Node3D" parent="."]
+script = ExtResource("2")
+
+[node name="Camera" type="Camera3D" parent="."]
+position = Vector3(0, 1.44, -22.8)
+rotation = Vector3(-0.012, 3.141593, 0)
+current = true
+fov = 18
+script = ExtResource("3")
+
+[node name="Grid" type="Node3D" parent="."]
+rotation = Vector3(0.023983, 0, 0)
+
+[node name="豆奶" parent="Grid" instance=ExtResource("7")]
+position = Vector3(5.2, 0, 0)
+
+[node name="奶蛋" parent="Grid" instance=ExtResource("8")]
+position = Vector3(2.6, 0, 0)
+
+[node name="奶粉" parent="Grid" instance=ExtResource("5")]
+
+[node name="奶鼠" parent="Grid" instance=ExtResource("4")]
+position = Vector3(-2.6, 0, 0)
+
+[node name="奶蛙" parent="Grid" instance=ExtResource("6")]
+position = Vector3(-5.2, 0, 0)

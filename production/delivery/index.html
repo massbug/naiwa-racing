@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<link rel="icon" type="image/svg+xml" href="浏览图/crest.svg">
+<title>奶团飞车 · 实机画廊</title>
+<style>
+@font-face{font-family:Apex;src:url('浏览图/ApexDisplay.ttf') format('truetype');font-display:swap}
+:root{--bg:#101416;--panel:#171d20;--ink:#f9f8f3;--light:#c6cece;--muted:#a5b0b4;--accent:#ff9055;--hair:#333d42;--dim:#222a2f;--split:42%;--edge:clamp(16px,4vw,86px);--sz:1640px}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding:30px}
+body{margin:0;color:var(--ink);background:var(--bg);font:15px/1.65 "PingFang SC","Hiragino Sans GB","Microsoft Yahei",system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.13px;-webkit-font-smoothing:antialiased}
+button,a,select{color:inherit;text-decoration:none;font:inherit;cursor:pointer}
+button{border:none;background:none;padding:0}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+button:hover,a:hover{color:var(--accent)}
+small{font-size:12px;color:var(--muted)}
+p{margin:0;color:var(--muted)}
+i{font-style:normal}
+.wrap{width:min(var(--sz),100% - var(--edge)*2);margin:auto}
+nav{display:flex;align-items:center;justify-content:space-between;padding:23px 0 21px;border-bottom:1px solid var(--hair)}
+.brand{display:flex;align-items:center;gap:10px;font-size:25px;font-weight:900;letter-spacing:-1.4px;line-height:1}
+.brand b{transform:skew(-9deg);display:inline-block}
+.brand img{width:41px;height:31px}
+.brand i{margin-left:9px;padding-left:18px;color:var(--accent);border-left:1px solid #435158;letter-spacing:2.05px;font:16px/1.3 Apex,sans-serif}
+.links{display:flex;gap:clamp(20px,3.4vw,56px);color:var(--light);font-weight:550}
+main{display:block}
+section{margin:0 auto clamp(58px,7.15vw,120px)}
+h1,h2,h3{margin:0;line-height:1.23;font-weight:730}
+h1,h2{font-size:clamp(27px,2.5vw,42px);letter-spacing:-1px}
+h3{font-size:clamp(17px,1.4vw,23px)}
+.heading{display:flex;justify-content:space-between;align-items:center;gap:22px;flex-wrap:wrap;margin-bottom:24px}
+.head{padding-top:clamp(21px,2.52vw,50px)}
+.heading p{margin-top:9px;max-width:73ch;line-height:1.65}
+.idx{display:inline-flex;align-items:center;gap:8px;color:var(--accent);letter-spacing:1.9px;font-family:Apex,system-ui;font-size:.72em;vertical-align:3px;margin-right:18px}
+.idx::before{content:'';display:inline-block;width:5px;background:var(--accent);height:1em;transform:skew(-23deg);box-shadow:8px 0 0 -1px var(--accent);margin:0 11px 0 5px}
+.rack{display:flex;gap:4px;overflow:auto;padding:3px 0;scrollbar-width:thin}
+.rack button{white-space:nowrap;padding:6px 16px;color:var(--light);font-size:14px;border-bottom:2px solid transparent}
+.rack button:hover{color:var(--ink)}
+.rack button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);font-weight:700}
+.scope{display:grid;grid-template-columns:minmax(0,1fr) clamp(256px,22vw,348px);align-items:stretch;gap:20px}
+.view{position:relative;aspect-ratio:16/9;isolation:isolate;width:100%;background:#0f1518;overflow:hidden;min-width:0;align-self:start;outline:1px solid #333c3f}
+.view img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;user-select:none;pointer-events:none}
+#before{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+.pin{position:absolute;top:0;bottom:0;left:var(--split);width:1px;background:#fffffff0;box-shadow:0 0 10px #0005;pointer-events:none}
+.pin i{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:grid;place-items:center;width:37px;height:37px;background:#fffaf1;color:#141b1f;border-radius:50%;box-shadow:0 1px 7px #121a1c69}
+.range{position:absolute;inset:0;margin:0;width:100%;height:100%;cursor:ew-resize;opacity:0;-webkit-appearance:none;appearance:none;touch-action:pan-y}
+.view:focus-within{outline:2px solid var(--accent)}
+.view:focus-within .pin i{background:#ffac78}
+.tag{position:absolute;top:17px;z-index:1;pointer-events:none;padding:4px 11px;letter-spacing:1.4px;color:white;background:#11181bc4;font-size:12px;font-weight:650}
+#tagOld{left:17px}
+#tagNew{right:17px}
+#tagNew:before{background:var(--accent);content:'';display:inline-block;width:3px;height:10px;margin-right:7px;transform:skew(-17deg)}
+.view.busy .range{cursor:progress}
+.view.busy:after{content:'';position:absolute;background:var(--accent);height:2px;width:40%;bottom:0;animation:loading .66s ease-in-out infinite}
+@keyframes loading{from{left:-40%}to{left:100%}}
+.rail{position:relative;min-height:0;min-width:0}
+.choices{position:absolute;inset:0;overflow:auto;display:flex;flex-direction:column;gap:5px;scrollbar-width:thin;scrollbar-color:#44515a transparent;padding-right:5px;overscroll-behavior:contain}
+.choices::-webkit-scrollbar{width:4px}
+.choices::-webkit-scrollbar-thumb{background:#475057}
+.choice{text-align:left;display:flex;align-items:center;gap:14px;flex:none;width:100%;min-width:0;padding:8px 10px;border-left:3px solid transparent}
+.choice img{width:clamp(90px,7.3vw,118px);aspect-ratio:16/9;object-fit:cover;flex:none}
+.choice[aria-current=true]{border-color:var(--accent);background:#242c30}
+.choice:hover{background:#20262a}
+.choice b{font-size:clamp(13px,1.07vw,16px);display:block;line-height:1.35}
+.choice[aria-current=true] b{color:var(--accent)}
+.choice small{display:block;line-height:1.56;margin-top:5px;letter-spacing:.32px}
+.tools,.line,.more,.steps{display:flex;align-items:center;flex-wrap:wrap}
+.tools{gap:20px;justify-content:space-between;padding:19px 0 18px;border-bottom:1px solid var(--hair)}
+.titleline{display:flex;align-items:center;column-gap:15px;row-gap:7px;flex-wrap:wrap;min-width:0}
+#meta{color:var(--muted);font-size:14px}
+.steps{gap:10px}
+.round,.square{display:grid;place-items:center;min-height:36px;min-width:36px;border:1px solid #3f484d;line-height:1;background:#151a1d}
+.round:hover,.square:hover,.pop:hover{border-color:#ffc4a2}
+.square{border-radius:2px;padding:0 12px;font-size:13px}
+.square[aria-pressed=true]{color:var(--accent);border-color:#825137;background:#2a211b}
+.steps output{font-family:Apex,system-ui;font-size:16px;letter-spacing:.5px;font-weight:400;min-width:68px;text-align:center}
+.line{gap:7px}
+.more{gap:12px;justify-content:space-between;margin-top:17px}
+.more p{max-width:80ch;font-size:14px}
+.more a,.underline{border-bottom:1px solid #7a888e;color:#e6eeed;font-size:14px}
+.more a:hover,.underline:hover{color:var(--accent);border-color:var(--accent)}
+.refs{display:flex;gap:22px;align-items:center;flex-wrap:wrap}
+.note{margin-top:19px;font-size:13px;color:var(--muted);line-height:1.85}
+.text{font-size:14px;color:var(--light);max-width:86ch}
+.films .scope{grid-template-columns:minmax(0,1fr) clamp(256px,26vw,410px)}
+.film{display:block;position:relative;background:#050708;width:100%;aspect-ratio:16/9}
+video{width:100%;height:100%;display:block;background:#080b0c;aspect-ratio:16/9}
+#playList .choice{padding:7px 10px}
+#playList .choice img{width:27.5%;max-width:123px}
+#playList .choice small{font-size:12px}
+.marks{display:flex;gap:5px 22px;flex-wrap:wrap;margin:12px 0 0}
+.marks button{display:flex;align-items:baseline;gap:7px;padding:5px 0;color:var(--light);font-size:14px;white-space:nowrap;border-bottom:2px solid transparent}
+.marks button[aria-current=true],.marks button:hover{color:var(--accent);border-color:var(--accent)}
+.marks small{font-size:12px;color:var(--muted)}
+.marks button[aria-current=true] small{color:inherit}
+.dashbox{margin:12px 0 4px;font-size:13px;color:var(--light);border:1px solid var(--hair)}
+.dashbox summary{cursor:pointer;min-height:42px;padding:10px 16px}
+.dashbox summary::marker{color:var(--accent)}
+.dashbox summary:focus-visible{outline:2px solid var(--accent)}
+.dashbox summary:hover{color:var(--ink)}
+.dashbox summary span{margin-left:12px;color:var(--muted)}
+.dashbox .brief{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:10px 16px 14px}
+.dashgrid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:12px;padding:12px 16px;background:var(--panel)}
+.dashgrid b{display:block;font-size:clamp(13px,1.09vw,16px);color:var(--ink);font-weight:600;line-height:1.25;margin-top:5px;white-space:nowrap}
+.dashgrid b[data-lower]{color:var(--accent)}
+.dashbox p{max-width:64ch;line-height:1.65}
+@media(max-width:1110px){.dashgrid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:615px){.dashgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.dashbox summary span{display:none}.marks{gap:2px 14px}.marks button{font-size:13px}.marks small{font-size:11px}}
+.photoWall{display:grid;gap:20px 16px;grid-template-columns:repeat(4,1fr)}
+.photo{text-align:left;min-width:0}
+.photo img{width:100%;height:auto;display:block;aspect-ratio:16/9;background:#1a2023;object-fit:cover}
+.photo .cap{margin-top:8px;font-size:14px;display:flex;align-items:center;justify-content:space-between;gap:7px}
+.photo b{font-weight:610}
+.photo small{color:var(--muted);white-space:nowrap}
+.photo:hover img,.photo:focus-visible img{outline:2px solid var(--accent);outline-offset:0}
+.banner{margin-top:18px;display:flex;justify-content:space-between;align-items:center;gap:13px;flex-wrap:wrap}
+[data-quiet]{font-size:13px;color:var(--muted)}
+#showAll{padding:11px 32px;display:block;margin:25px auto 0}
+[hidden]{display:none!important}
+.plate{background:#0b1013;border:1px solid var(--hair);padding:0;max-width:min(1800px,96vw);width:min(96vw,145vh);max-height:96vh;color:var(--ink);margin:auto;overflow:auto}
+.plate::backdrop{background:#060b0ef0;backdrop-filter:blur(9px)}
+#lightImg{display:block;width:100%;max-height:76vh;object-fit:contain}
+.popBar{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px 20px;flex-wrap:wrap}
+.popBar .steps{flex-wrap:nowrap}
+.popBar a{color:var(--accent)}
+#enlarge[open]{max-height:99vh;width:min(98vw,161vh);max-width:99vw;overflow:hidden}
+#enlarge .view{outline:0}
+.report{display:grid;grid-template-columns:1.2fr 1fr;gap:clamp(30px,5vw,98px);align-items:start}
+.tableWrap{overflow:auto}
+table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:right;color:#eff3f1}
+td,th{padding:14px 10px;border-bottom:1px solid var(--hair)}
+th{font-size:13px;color:var(--muted);font-weight:500;padding-top:6px}
+td:first-child,th:first-child{text-align:left}
+tbody tr.high{background:#222c30}
+tr.high td:nth-child(3){color:var(--accent);font-weight:750}
+.sub{font-size:12px;color:var(--muted)}
+.aside{display:flex;flex-direction:column;gap:16px;padding-top:5px}
+.aside p,.aside li{font-size:14px;color:var(--light)}
+.attach{display:grid;grid-template-columns:repeat(3,1fr);column-gap:24px}
+.attach a{display:flex;align-items:center;justify-content:space-between;gap:14px;border:1px solid var(--hair);padding:18px 22px;background:var(--panel)}
+.attach span{display:block;font-weight:630;font-size:16px}
+.attach small{display:block;font-weight:400;margin-top:4px}
+.attach svg{flex:none;color:var(--accent)}
+.attach a:hover{border-color:var(--accent)}
+footer{border-top:1px solid var(--hair);padding:22px 0 48px;display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-size:13px;gap:12px}
+@media(min-width:1700px){.view{max-width:100%}.choice{padding:12px}.photoWall{grid-template-columns:repeat(5,1fr)}}
+@media(max-width:1250px){.scope,.films .scope{grid-template-columns:minmax(0,1fr) 244px;gap:12px}.choice{gap:11px;padding:6px 7px}.choice img{width:80px}.choice small{font-size:11px}.tools{gap:13px}.attach{gap:12px}.attach a{padding:14px}.photoWall{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:930px){
+ .scope,.films .scope{display:flex;flex-direction:column;gap:10px}
+ .rail{width:100%;overflow:hidden}.choices{position:static;flex-direction:row;gap:7px;padding-right:0;overscroll-behavior:auto;scroll-snap-type:x proximity}
+ .choice,#playList .choice{display:block;width:132px;padding:0 0 7px;border-left:0;border-bottom:2px solid transparent;scroll-snap-align:start}
+ .choice b,.choice small{padding:0 7px}
+ .choice img,#playList .choice img{width:100%;max-width:none;display:block;margin-bottom:7px}
+ #playList .choice{width:155px}.choice[aria-current=true]{border-color:var(--accent)}.choice small{margin-top:3px}
+ .report{grid-template-columns:1fr;gap:20px}.heading{gap:15px;align-items:start;margin-bottom:17px}
+ nav{padding:17px 0}.brand i{display:none}.steps output{min-width:58px}
+ .attach{grid-template-columns:1fr}.tools{padding:14px 0}.photoWall{grid-template-columns:repeat(2,1fr)}
+ .rack{max-width:100%}.rack button{padding:5px 12px}.tag{font-size:11px;top:10px;padding:3px 8px}#tagNew{right:10px}#tagOld{left:10px}
+}
+@media(max-width:570px){
+ .brand{font-size:21px;gap:7px}.brand img{width:32px}.links{font-size:13px;gap:15px}.links a:last-child{display:none}
+ .heading p{font-size:13px}.idx{margin-right:12px}.heading{gap:11px;margin-bottom:13px}
+ .view .pin i{width:29px;height:29px}.tools .line{width:100%;gap:5px}.line .square{flex:1}
+ .line .square,.round{padding:0 9px;white-space:nowrap}.line .round{padding:0}
+ .titleline{gap:6px 12px}#meta{font-size:12px}.choice{width:110px}
+ .choice b{font-size:12px}.choice small{font-size:10px}.more a{font-size:13px}
+ .more p{font-size:13px}.more{margin-top:12px;gap:11px}.note{margin-top:11px}
+ .photoWall{gap:14px 9px}.photo .cap{display:block;font-size:13px}.photo small{display:block}
+ .popBar{padding:11px 10px;font-size:13px;gap:7px}.popBar .steps{gap:6px}
+ .popBar .round{min-width:32px;min-height:32px}.popBar .square{padding:0 7px;min-height:32px}
+ .popBar h3{font-size:14px}.plate{max-height:96vh}td,th{font-size:12px;padding:11px 7px}
+ footer{align-items:flex-start}footer a{white-space:nowrap}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.view.busy:after{animation:none}}
+#windowNav{margin:0 0 16px}
+#windowNav button{font-family:Apex,system-ui;font-size:19px;letter-spacing:.7px}
+tr.current td:first-child{color:var(--accent);box-shadow:inset 3px 0 var(--accent)}
+.plot{background:var(--panel);margin-top:28px;padding:clamp(14px,2vw,28px)}
+.plotHead,.legend,.plotRead{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+.plotHead h3{margin-right:auto}
+.plotHead small{font-weight:400;margin-left:11px}
+.legend{font-size:13px;color:var(--muted);margin:19px 0 6px}
+.legend span:not(:last-child):before{content:"";display:inline-block;width:17px;height:3px;vertical-align:middle;background:currentColor;margin-right:7px}
+.legend .median{color:#a4b2be}
+.legend .p95{color:#82dbd1}
+.legend .maximum{color:var(--accent)}
+.scrub{height:216px;position:relative}
+.scrub canvas{display:block;width:100%;height:100%}
+#station{display:block;position:absolute;top:0;bottom:20px;left:43px;width:calc(100% - 60px);height:calc(100% - 20px);opacity:0;margin:0;cursor:crosshair;touch-action:pan-y}
+.scrub:focus-within{outline:2px solid var(--accent);outline-offset:3px}
+.plotRead{color:var(--light);margin:12px 0 3px;gap:6px 26px}
+.plotRead b{color:var(--ink);margin-right:7px}
+#worst{margin-left:auto;color:var(--accent);font-size:14px}
+#frameTime,#peakDetail{font-size:14px}
+#surface{font-size:13px;color:#82dbd1}
+#peakDetail{line-height:1.65;margin-top:7px}
+.plus{display:flex;flex-wrap:wrap;gap:12px 30px;margin-top:22px;font-size:14px;color:var(--light)}
+@media(max-width:670px){
+ .plotHead{gap:6px 13px}.plotHead h3{width:100%;margin-bottom:9px}
+ .plot .rack button{padding:6px 9px;font-size:13px}.legend{gap:4px 12px;font-size:12px;margin-top:13px}
+ .legend span:last-child{width:100%}.scrub{height:185px}
+ #worst{margin-left:0}#frameTime,#peakDetail{font-size:12px}
+}
+#movingPair {margin-left:12px;color:var(--accent);white-space:nowrap;border-bottom:1px solid #935e41}
+#movingPair:hover{color:var(--ink);border-color:var(--ink)}
+#twins{width:min(96vw,max(310px,calc(168dvh - 364px)),1640px);max-height:97dvh;scrollbar-width:thin}
+#mates{position:absolute;width:1px;height:1px;opacity:.002;left:0;top:0;pointer-events:none}
+#twinCanvas{width:100%;height:100%;display:block}
+#mvOld{left:16px}
+#mvNew{right:16px;color:#ffc39e}
+#twins .twinBar,#twins .playRow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px}
+#twins .twinBar{flex-wrap:wrap}
+#twins .bottom{padding-top:0;padding-bottom:7px}
+#twins .line{gap:9px}
+#compareLabel{color:var(--accent);font-size:17px;margin-right:8px}
+#pickTake{border:1px solid #424c50;padding:4px 7px;background:#182124;font-size:14px}
+#takeKind{color:var(--light);font-size:14px;margin-right:14px}
+#seekTwin{width:10%;flex:1;margin:0;min-width:40px;accent-color:var(--accent);cursor:pointer}
+#twinTime{font-size:14px;color:var(--light);font-variant-numeric:tabular-nums}
+#gainPair{min-width:70px}
+.twinFine{padding:0 18px 14px;font-size:13px}
+@media(max-width:670px){
+ #twins .twinBar,#twins .playRow{padding:9px;gap:8px}
+ #twins .bottom{padding-top:0;gap:5px}
+ #twins .square{min-height:32px;min-width:36px;padding:0 8px}
+ #twins .line{gap:6px}
+ #compareLabel{display:none}
+ #twins .underline,#takeKind{font-size:12px;margin-right:4px}
+ #takeKind{display:none}
+ #pickTake{font-size:13px;max-width:47vw}
+ #twinTime{font-size:12px}
+ .twinFine{padding:0 10px 10px;font-size:12px}
+ #movingPair{margin-left:6px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav id="top"><a href="#top" class="brand"><img alt="" src="浏览图/crest.svg"><b>奶团飞车</b><i>MILKY RALLY</i></a><div class="links"><a href="#compare">对照</a><a href="#films">影片</a><a href="#gallery">截图</a><a href="#frames">性能</a><a href="#files">交付</a></div></nav>
+<main>
+<section class="head" id="compare">
+<div class="heading"><div><h1><span class="idx">01</span>同机位对照</h1><p>精选 28 组，共 128 组。拖动分界线或用方向键微调。<button type="button" id="movingPair" hidden>▶　播放动态对照</button></p></div><div class="rack" id="pairFilters" aria-label="机位筛选"></div></div>
+<div class="scope">
+<div id="homeView">
+<div class="view" id="view">
+<img id="after" alt="新版"><img id="before" alt="旧版">
+<span class="tag" id="tagOld">升级前</span><span class="tag" id="tagNew">升级后</span>
+<span class="pin"><i><svg width="27" height="16" viewBox="0 0 27 16" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M10 3 5 8l5 5m7-10 5 5-5 5"/></svg></i></span>
+<input type="range" min="0" max="100" step="1" value="42" id="sweep" class="range" aria-label="显示旧版的百分比">
+</div></div>
+<aside class="rail"><div class="choices" id="choices" aria-label="机位列表"></div></aside>
+</div>
+<div class="tools">
+<div class="titleline"><h3 id="pairName"></h3><span id="meta"></span></div>
+<div class="line"><button type="button" class="square" data-split="100">旧版</button><button type="button" class="square" data-split="50">对照</button><button type="button" class="square" data-split="0">新版</button><button type="button" class="round" id="expand" aria-label="放大比较" title="放大比较"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 2H2v6m10-6h6v6m0 4v6h-6m-4 0H2v-6"/></svg></button></div>
+<div class="steps"><button class="round" data-prev aria-label="上一机位">←</button><output id="pairNum"></output><button class="round" data-next aria-label="下一机位">→</button></div>
+</div>
+<div class="more"><p id="pairNote"></p><div class="refs"><a id="oldFile" target="_blank">旧版原图 ↗</a><a id="newFile" target="_blank">新版原图 ↗</a></div></div>
+<div class="note">两版均为 1920 × 1080 原生截图。固定相机与视野角，静置 12 个渲染帧后取样，时间与车辆状态按各段对齐。驾驶回放隐藏比赛 HUD。定点画面由测试脚本摆车。动态对照可以逐帧查看，另有完整比赛录像。<a class="underline" href="截图/同机位/机位与原图校验.csv">全部 128 组机位数据</a></div>
+</section>
+<section class="films" id="films">
+<div class="heading"><div><h2><span class="idx">02</span>实机录像与宣传片</h2><p>先看带 HUD 的完整比赛，也可在列表中切换至《下山见》和游戏内演示。</p></div><a class="underline" href="影片/镜头表.md">宣传片镜头表 ↗</a></div>
+<div class="scope">
+<div class="film"><video id="film" controls playsinline preload="none" aria-label="游戏影片"></video></div>
+<aside class="rail"><div class="choices" id="playList" aria-label="影片列表"></div></aside>
+</div>
+<div class="tools"><div class="titleline"><h3 id="movieName"></h3><span id="movieFormat" data-quiet></span></div><a id="movieFile" target="_blank" class="underline">打开影片文件 ↗</a></div>
+<div id="chapterMarks" class="marks" role="group" aria-label="跳转到影片片段"></div>
+<details id="dash" class="dashbox" hidden>
+<summary>逐帧查看驾驶数据<span>速度、机位、腾空状态与内部渲染尺寸</span></summary>
+<div class="dashgrid">
+<div><small>录像帧号</small><b id="rideIndex">—</b></div>
+<div><small>里程</small><b id="rideDistance">—</b></div>
+<div><small>车速</small><b id="rideSpeed">—</b></div>
+<div><small>视角</small><b id="rideView">—</b></div>
+<div><small>视野角</small><b id="rideFov">—</b></div>
+<div><small>状态</small><b id="rideState">—</b></div>
+<div><small>三维尺寸约</small><b id="ridePixels">—</b></div>
+<div><small id="gapLabel">录制帧间隔</small><b id="rideGap">—</b></div>
+</div>
+<div class="brief">
+<div class="line"><button class="square" type="button" id="prevFrame">−1 帧</button><button class="square" type="button" id="nextFrame">+1 帧</button><a id="rideSource" class="underline" target="_blank">逐帧记录 ↗</a></div>
+<p id="rideTip"></p>
+</div>
+</details>
+<p class="note" id="movieNote"></p>
+<p class="note">01–03 由程序按正常按键规则驾驶，保留实际帧间隔和游戏混音。04–08 和宣传片采用固定步长输出，片中 60 帧每秒不代表设备实测性能。</p>
+</section>
+<section id="gallery">
+<div class="heading"><div><h2><span class="idx">03</span>原始截图</h2><p>选中缩略图查看原图。带时间码的画面可以跳转到对应录像。</p></div><div class="rack" id="stillsNav" aria-label="截图来源"></div></div>
+<div class="photoWall" id="wall"></div><button class="square" id="showAll" hidden></button>
+</section>
+<section id="frames">
+<div class="heading"><div><h2><span class="idx">04</span>驾驶帧时间</h2><p>Apple M3 · 16 GB · macOS 26.2 · Godot 4.7.2 · Metal Forward+</p></div><a href="性能与验收.md" class="underline">完整报告与测法 ↗</a></div>
+<div id="performance">
+<div id="windowNav" class="rack" aria-label="测试窗口分辨率"></div>
+<div class="report">
+<div class="tableWrap"><table><thead><tr><th>赛道</th><th>预设</th><th>平均 FPS</th><th>P95 · ms</th><th>P99 · ms</th><th>最长 · ms</th></tr></thead><tbody id="stats"></tbody></table></div>
+<div class="aside"><h3 id="screen"></h3><p>在导出的应用中自动驾驶，两条赛道均有四名电脑对手。雪岭走隧道，雾林用驾驶舱。从起跑倒计时结束算到冲线。测量过程中关闭录制和转码。</p><p id="summary"></p><div class="refs"><a class="underline" id="statFile">逐趟统计 ↗</a><a class="underline" id="rawProfile">当前一趟的逐帧 CSV ↗</a></div></div>
+</div>
+<div class="plot">
+<div class="plotHead"><h3>沿途帧时间 <small>每 25 米一段</small></h3><div class="rack" id="trackNav" aria-label="赛道"></div><div class="rack" id="levelNav" aria-label="画质预设"></div></div>
+<div class="legend"><span class="median">中位数</span><span class="p95">P95</span><span class="maximum">最长帧</span><span>虚线为 60 FPS 的 16.67 毫秒预算</span></div>
+<div class="scrub"><canvas id="profilePlot"></canvas><input type="range" aria-label="赛道里程" id="station" min="0" max="95" value="0" step="1"></div>
+<div class="plotRead"><div><b id="location"></b> <span id="surface"></span></div><div id="frameTime"></div><button type="button" id="worst" class="underline">定位全程最长帧 ↓</button></div>
+<p id="peakDetail"></p>
+</div>
+</div>
+</section>
+<section id="files">
+<div class="heading"><div><h2><span class="idx">05</span>工程与模型</h2><p>应用可在交付目录中直接双击启动。已使用本机临时签名，未经 Apple 公证。</p></div></div>
+<div class="attach">
+<a href="奶团飞车-macOS26-M3.zip"><span>奶团飞车.app<small>Apple M3 · macOS 26 · 本地签名</small></span></a>
+<a href="工程/奶团飞车-Godot源码.zip"><span>完整 Godot 工程<small>含材质、渲染、比赛和验收工具</small></span></a>
+<a href="建模/奶团飞车-Blender工坊.zip"><span>Blender 工坊<small>五车、驾驶舱、分离件与导出工具</small></span></a>
+</div>
+<div class="plus"><a class="underline" href="工程/奶团飞车-Godot快速导入.zip">Godot 快速导入包 ↗</a><a class="underline" href="工程/奶团飞车-macOS通用.zip">通用 macOS 导出包 ↗</a><a class="underline" href="工程/地貌与路面制作素材.zip">地貌与路面源素材 ↗</a><a class="underline" href="影片/配乐-下山见.wav">宣传片配乐 WAV ↗</a><a class="underline" href="开始这里.md">交付说明 ↗</a></div>
+<p class="note"><a class="underline" href="旧版网页/奶团飞车.html" target="_blank" rel="noopener">打开旧版 WebGL 游戏 ↗</a>　浏览器可离线发车，沿用原有网页素材。本页展示的画质升级请在 macOS 应用中体验。</p>
+</section>
+</main>
+<footer><span>奶团飞车　/　MILKY RALLY　 ·　所有三维画面均由 Godot 渲染</span><a href="#top">回到顶部 ↑</a></footer>
+</div>
+<dialog class="plate" id="twins" aria-labelledby="compareLabel">
+<div class="twinBar">
+<div class="line"><h3 id="compareLabel">动态对照</h3><select id="pickTake" aria-label="切换动态片段"></select></div>
+<div class="line"><span id="takeKind"></span><a class="underline" id="pairMovie" target="_blank">并排原片 ↗</a><button class="round" data-close="twins" aria-label="关闭动态对照">×</button></div>
+</div>
+<video id="mates" playsinline muted preload="none" disablepictureinpicture aria-hidden="true"></video>
+<div class="view" id="twinView">
+<canvas id="twinCanvas" width="1920" height="1080" aria-label="同机位同步播放，左侧为旧版，右侧为新版"></canvas>
+<span class="tag" id="mvOld">升级前</span><span class="tag" id="mvNew">升级后</span>
+<span class="pin"><i><svg width="27" height="16" viewBox="0 0 27 16" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M10 3 5 8l5 5m7-10 5 5-5 5"/></svg></i></span>
+<input type="range" min="0" max="100" step="1" value="50" id="mvSplit" class="range" aria-label="动态画面中旧版的百分比">
+</div>
+<div class="playRow"><button id="runPair" class="square">播放</button><input type="range" min="0" max="2807" step="1" value="0" id="seekTwin" aria-label="所处帧"><span id="twinTime">00:00.00</span><button type="button" class="square" id="gainPair">开声音</button></div>
+<div class="twinBar bottom"><div class="line"><button class="square" data-frame="-1" aria-label="往前一帧">−1 帧</button><button class="square" data-frame="1" aria-label="往后一帧">+1 帧</button><button class="square" id="slow">半速</button><button class="square" id="repeatPair">循环片段</button></div>
+<div class="line"><button class="square" data-both="100">旧版</button><button class="square" data-both="50">对照</button><button class="square" data-both="0">新版</button></div></div>
+<p class="twinFine" id="twinHint">拖动分界线，或按方括号键逐帧查看。两版沿旧版机位拍摄，每秒固定 60 步，声音取自新版。正常驾驶镜头见下方实机录像。</p>
+</dialog>
+<dialog class="plate" id="light"><img id="lightImg" alt=""><div class="popBar"><div><h3 id="stillName"></h3><div id="stillDetail" data-quiet></div></div><div class="steps"><a id="stillUrl" class="square" target="_blank">原图</a><button class="square" id="toFilm">定位录像</button><button class="round" data-slide="-1" aria-label="上一张">←</button><button class="round" data-slide="1" aria-label="下一张">→</button><button class="round" data-close="light" aria-label="关闭">×</button></div></div></dialog>
+<dialog class="plate" id="enlarge"><div id="bigView"></div><div class="popBar"><h3 id="captionFull"></h3><div class="steps"><button class="square" data-split="100">旧版</button><button class="square" data-split="50">对照</button><button class="square" data-split="0">新版</button><button class="round" data-prev aria-label="上一机位">←</button><button class="round" data-next aria-label="下一机位">→</button><button class="round" data-close="enlarge" aria-label="关闭">×</button></div></div></dialog>
+<script>
+const data=/*DATA*/{}
+</script>
+<script src="浏览图/gallery.js"></script>
+</body></html>

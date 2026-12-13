@@ -1,0 +1,402 @@
+{
+  "bog.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/25-CC0-mud-sfx/mud_02.ogg",
+    "collection": "25-CC0-mud-sfx",
+    "credit": "rubberduck",
+    "license": "CC0-1.0",
+    "original_sha256": "4114686a24a5b8a8a2fc6be41b19692657ed9255d8f00bbe6fe989562ad7d80b",
+    "start_frame_after_resample": 332,
+    "wav_frames": 15537,
+    "pcm_file_sha256": "84b873a2a98ec65499b9e600bfe2365c9e27d9b8e6353748e2308fd31f79d9fa"
+  },
+  "drag.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/25-CC0-mud-sfx/mud_07.ogg",
+    "collection": "25-CC0-mud-sfx",
+    "credit": "rubberduck",
+    "license": "CC0-1.0",
+    "original_sha256": "0457afad5cafa7fab030cfb0ca9003b3cec79468392fe5bc10532afdb9798344",
+    "start_frame_after_resample": 222,
+    "wav_frames": 16439,
+    "pcm_file_sha256": "be18800fd211a44ccf4523da2679d17c6801dbb6a9be5f2be82dd04a64a0441b"
+  },
+  "glob.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/25-CC0-mud-sfx/mud_18.ogg",
+    "collection": "25-CC0-mud-sfx",
+    "credit": "rubberduck",
+    "license": "CC0-1.0",
+    "original_sha256": "01d06dc9f189f03a32c9b27b47368cee2cff94da13c7ccdde4e5128ac7efc1ea",
+    "start_frame_after_resample": 794,
+    "wav_frames": 14252,
+    "pcm_file_sha256": "489383558b69572a12a906be99842c157ab78aa825da505e86e23da2caaa8b7a"
+  },
+  "spatter.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/25-CC0-mud-sfx/mud_22.ogg",
+    "collection": "25-CC0-mud-sfx",
+    "credit": "rubberduck",
+    "license": "CC0-1.0",
+    "original_sha256": "a3f99deaeebaff50f929a659307fb1acdc694de157a5bb01a9bde4e281d00f09",
+    "start_frame_after_resample": 0,
+    "wav_frames": 6083,
+    "pcm_file_sha256": "2c2bbbbf261e70e8d87ae3f0a9614d1b017d85c66254b2ce02a178fceb691071"
+  },
+  "swell.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/100-CC0-SFX/splash_01.ogg",
+    "collection": "100-CC0-SFX",
+    "credit": "rubberduck",
+    "license": "CC0-1.0",
+    "original_sha256": "8d48e8da680fbdfd3c885aa2f69d8e83ad16717bae43d178861d7af08d142849",
+    "start_frame_after_resample": 0,
+    "wav_frames": 18355,
+    "pcm_file_sha256": "3dba847020743e6898d26a361d915c04cdb8adaa7f0d2e584577d9e89950d21c"
+  },
+  "wash.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/40-cc0-water-splash-slime-sfx/splash_07.ogg",
+    "collection": "40-cc0-water-splash-slime-sfx",
+    "credit": "rubberduck",
+    "license": "CC0-1.0",
+    "original_sha256": "307e6ea8d4ed122d1f54377437194daf4c2d6103d3a04dd9128c3d7a342d46b8",
+    "start_frame_after_resample": 543,
+    "wav_frames": 36294,
+    "pcm_file_sha256": "5d93fafed1ca69073336470e9d6ab34341435ec90336e6192bcef610fdfe800c"
+  },
+  "splat.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/40-cc0-water-splash-slime-sfx/splash_13.ogg",
+    "collection": "40-cc0-water-splash-slime-sfx",
+    "credit": "rubberduck",
+    "license": "CC0-1.0",
+    "original_sha256": "10bf42f906ea0366c2091405b7d355e74a496b1fe1c4bd40d8965d703c0db2d7",
+    "start_frame_after_resample": 132,
+    "wav_frames": 20060,
+    "pcm_file_sha256": "1070e81ebcbf6da1253d27f625677785b44492a27019c203d4ba9928b3c1d2e1"
+  },
+  "bubble.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/40-cc0-water-splash-slime-sfx/bubble_01.ogg",
+    "collection": "40-cc0-water-splash-slime-sfx",
+    "credit": "rubberduck",
+    "license": "CC0-1.0",
+    "original_sha256": "1d03d72347019be889280efc6de5ca5ea439d0b24b235e6db87e5bf7583ecb2b",
+    "start_frame_after_resample": 0,
+    "wav_frames": 17979,
+    "pcm_file_sha256": "0e0b7fb2e633af842714f79fd4717a1601572bff3ae20fa4257daff8423fbac0"
+  },
+  "creek.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/40-cc0-water-splash-slime-sfx/loop_water_02.ogg",
+    "collection": "40-cc0-water-splash-slime-sfx",
+    "credit": "rubberduck",
+    "license": "CC0-1.0",
+    "original_sha256": "2a39d9c6d3069e94f15b092f15bcfac7de54ca1bdc7c0b9a02b151bda6f3a29d",
+    "start_frame_after_resample": 0,
+    "wav_frames": 224452,
+    "pcm_file_sha256": "9dec035be9e9051523f11419d1553aae4505ccba479c3185c07472c17afba1b9"
+  },
+  "hum.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/30-cc0-sfx-loops/rolling.ogg",
+    "collection": "30-cc0-sfx-loops",
+    "credit": "rubberduck",
+    "license": "CC0-1.0",
+    "original_sha256": "24b5fd290b2008de9b087687ae41db833068a86ef7c0f1b230ce8bf0859b7291",
+    "start_frame_after_resample": 0,
+    "wav_frames": 33782,
+    "pcm_file_sha256": "22f1da1471b94c37c71ba32880a2e659a36147594c99bd576bacd7acc6789094"
+  },
+  "water.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/30-cc0-sfx-loops/water_flowing.ogg",
+    "collection": "30-cc0-sfx-loops",
+    "credit": "rubberduck",
+    "license": "CC0-1.0",
+    "original_sha256": "1a431f77d61661becdc87a5b1832d47f83a12a5c0b001077e41a202e739797a7",
+    "start_frame_after_resample": 0,
+    "wav_frames": 60263,
+    "pcm_file_sha256": "ac73f5567c968458cc294986fb7d550f227fa3cda7b2fed5fae22c742578e2f6"
+  },
+  "crack.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/75-cc0-breaking-falling-hit-sfx/bfh1_wood_breaking_01.ogg",
+    "collection": "75-cc0-breaking-falling-hit-sfx",
+    "credit": "rubberduck",
+    "license": "CC0-1.0",
+    "original_sha256": "24e84b95c0fc94a1a5fb9e04edcdabbbfed987e787fcbd9c55c4651ced5c37f8",
+    "start_frame_after_resample": 375,
+    "wav_frames": 5637,
+    "pcm_file_sha256": "24c54d0dab2e87a6cb02108517a090d2f1a90435b3b3f5fc227940c439960c05"
+  },
+  "bar.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/75-cc0-breaking-falling-hit-sfx/bfh1_metal_falling_03.ogg",
+    "collection": "75-cc0-breaking-falling-hit-sfx",
+    "credit": "rubberduck",
+    "license": "CC0-1.0",
+    "original_sha256": "968284eeb6838bd6f41ec721a763d12eab5130b541f120aa1887008b0b1c73ae",
+    "start_frame_after_resample": 0,
+    "wav_frames": 8652,
+    "pcm_file_sha256": "08a8344ce7fb6be5a0349ace6b4b45c581d7e863066e3967ef53569db599812c"
+  },
+  "rock.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/75-cc0-breaking-falling-hit-sfx/bfh1_rock_falling_02.ogg",
+    "collection": "75-cc0-breaking-falling-hit-sfx",
+    "credit": "rubberduck",
+    "license": "CC0-1.0",
+    "original_sha256": "c8421825c5e08e4bf4ed290232963aeffcf4e179c28d33a6714c5fb9704f799f",
+    "start_frame_after_resample": 75,
+    "wav_frames": 10135,
+    "pcm_file_sha256": "e48ddbcd0e9f75f7c16c06c053569da06392c2dbb2ffc3ee3ebe302d7e5d6c24"
+  },
+  "pebble.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/75-cc0-breaking-falling-hit-sfx/bfh1_rock_falling_04.ogg",
+    "collection": "75-cc0-breaking-falling-hit-sfx",
+    "credit": "rubberduck",
+    "license": "CC0-1.0",
+    "original_sha256": "a60fb182abebc50819d4794adbed365c940219307b713c3224d93b7f384635e9",
+    "start_frame_after_resample": 258,
+    "wav_frames": 6597,
+    "pcm_file_sha256": "f5a86a44a6e25e2667f93efa2d795f3b2b6001fd65d35fb9eb1555b4c0b5064a"
+  },
+  "grit.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/75-cc0-breaking-falling-hit-sfx/bfh1_rock_breaking_03.ogg",
+    "collection": "75-cc0-breaking-falling-hit-sfx",
+    "credit": "rubberduck",
+    "license": "CC0-1.0",
+    "original_sha256": "a4f7a3ccebff4e8211b6aa146b8ff708bdea1c4e41115ab3b8a0d0c33094d6ee",
+    "start_frame_after_resample": 0,
+    "wav_frames": 14424,
+    "pcm_file_sha256": "eae64594465690b58e7cd8e3eccd9aff95ca7703825d16beb36b72e527a866e8"
+  },
+  "slam.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/75-cc0-breaking-falling-hit-sfx/bfh1_hit_07.ogg",
+    "collection": "75-cc0-breaking-falling-hit-sfx",
+    "credit": "rubberduck",
+    "license": "CC0-1.0",
+    "original_sha256": "ef0d78e6079b8e66eeded21564f076ee537b8cfa789b140cb0d9d9e10980e04c",
+    "start_frame_after_resample": 246,
+    "wav_frames": 13494,
+    "pcm_file_sha256": "f5777d4135fc23357cf4436fb8d7e879da942cefb6da11f1ea1ba55846648567"
+  },
+  "leaf.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/kenney_impactsounds/Audio/footstep_grass_001.ogg",
+    "collection": "kenney_impactsounds",
+    "credit": "Kenney",
+    "license": "CC0-1.0",
+    "original_sha256": "fb28781bd22b2eefdc14077f1adf5c94d7fe9c3a130194633b55f3e0d39d9f04",
+    "start_frame_after_resample": 0,
+    "wav_frames": 5878,
+    "pcm_file_sha256": "ff2a47085af4141bea8f62d5e451c697311a0abc1cb6c10dcb3ee31ec593d017"
+  },
+  "snap.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/100-CC0-wood-metal-SFX/wood_cracking_01.ogg",
+    "collection": "100-CC0-wood-metal-SFX",
+    "credit": "rubberduck",
+    "license": "CC0-1.0",
+    "original_sha256": "ee00fa26ec72a2bd05adc71a4edf6627db2adedc6f0416ef6788c4790c1d2724",
+    "start_frame_after_resample": 498,
+    "wav_frames": 5421,
+    "pcm_file_sha256": "04bc8ac5e8d5668c9a956b09cc3be28e1709b96c7a7b491f9454e983382925d0"
+  },
+  "rub.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/100-CC0-wood-metal-SFX/wood_squeak_01.ogg",
+    "collection": "100-CC0-wood-metal-SFX",
+    "credit": "rubberduck",
+    "license": "CC0-1.0",
+    "original_sha256": "c6c90e02993b2e044937f344351b417aeff6841aa4cd683f208d85ececf23392",
+    "start_frame_after_resample": 996,
+    "wav_frames": 10295,
+    "pcm_file_sha256": "92b4bc4c5f8af1afe501bc8ed3f86a372bdcc35bb1146d8c54f4ca3db9e637ad"
+  },
+  "twist.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/100-CC0-wood-metal-SFX/wood_squeak_02.ogg",
+    "collection": "100-CC0-wood-metal-SFX",
+    "credit": "rubberduck",
+    "license": "CC0-1.0",
+    "original_sha256": "841793c92034e419afec66538f7cf08f0f36f307aa3a1a5aaf7b664a0a178dee",
+    "start_frame_after_resample": 1134,
+    "wav_frames": 9170,
+    "pcm_file_sha256": "21547d3257a2360eee0736f29b4fb32caa1ce2068c2ef138f2d690bcb909230f"
+  },
+  "plank.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/100-CC0-wood-metal-SFX/wood_falling_02.ogg",
+    "collection": "100-CC0-wood-metal-SFX",
+    "credit": "rubberduck",
+    "license": "CC0-1.0",
+    "original_sha256": "b5f8794539fb13d73444d1b955877dbf5e5bf4ad37723dc08e7d3eb1d75273f5",
+    "start_frame_after_resample": 144,
+    "wav_frames": 11709,
+    "pcm_file_sha256": "cf2f75e91170bd586930e46fb6b2069d38219935af44513e6b5e0c91c2cdef78"
+  },
+  "knock.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/100-CC0-wood-metal-SFX/wood_hit_07.ogg",
+    "collection": "100-CC0-wood-metal-SFX",
+    "credit": "rubberduck",
+    "license": "CC0-1.0",
+    "original_sha256": "80176bf1f0a503df1b802c758af2c62f72b6c93c586b8071615174fd7b5abfca",
+    "start_frame_after_resample": 184,
+    "wav_frames": 7525,
+    "pcm_file_sha256": "7dd14ec73ae51b5c9b7ebad29bff773d6dc348b0cd638280d78fbc1ba3b35597"
+  },
+  "jangle.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/100-CC0-wood-metal-SFX/keys_01.ogg",
+    "collection": "100-CC0-wood-metal-SFX",
+    "credit": "rubberduck",
+    "license": "CC0-1.0",
+    "original_sha256": "8bc33b2545a8bd9c1b0e2c47665c6bb9ca981ab972415f66a2d468d0b4921a5a",
+    "start_frame_after_resample": 109,
+    "wav_frames": 10258,
+    "pcm_file_sha256": "edf25900df3cac0ef9823d90fdd45ea5b437ae6e4c98f6723c0bc1578c3daaab"
+  },
+  "chain.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/100-CC0-wood-metal-SFX/keys_06.ogg",
+    "collection": "100-CC0-wood-metal-SFX",
+    "credit": "rubberduck",
+    "license": "CC0-1.0",
+    "original_sha256": "9f637b55456930eddaa9432ace31009d37c543b64738fa1ab8452d58b1c82123",
+    "start_frame_after_resample": 191,
+    "wav_frames": 17714,
+    "pcm_file_sha256": "c4d1cf58ef96361dcb1437793ed3974d1dbf323163c74b5e980e0f2e78eccce9"
+  },
+  "steel.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/100-CC0-wood-metal-SFX/metal_sheet_01.ogg",
+    "collection": "100-CC0-wood-metal-SFX",
+    "credit": "rubberduck",
+    "license": "CC0-1.0",
+    "original_sha256": "114002a50404928b5e257d1d188d1da5f197c251868ef37182e9aba15bca7a72",
+    "start_frame_after_resample": 273,
+    "wav_frames": 10029,
+    "pcm_file_sha256": "001a929707c1003f5949438a86d2dd3567d99db94a5e95d4ca4a35de7bdb43db"
+  },
+  "foil.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/100-CC0-wood-metal-SFX/metal_sheet_05.ogg",
+    "collection": "100-CC0-wood-metal-SFX",
+    "credit": "rubberduck",
+    "license": "CC0-1.0",
+    "original_sha256": "cea32d672ee3bbc4098cdfc9c5984858071b2a8255ff2abd30e4c900822dfd7f",
+    "start_frame_after_resample": 41,
+    "wav_frames": 8053,
+    "pcm_file_sha256": "3eb50c8677a988c6a9ae61ce54931b7dccd0851480ddefb420587f7709af1f47"
+  },
+  "spring.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/100-CC0-wood-metal-SFX/metal_spring_02.ogg",
+    "collection": "100-CC0-wood-metal-SFX",
+    "credit": "rubberduck",
+    "license": "CC0-1.0",
+    "original_sha256": "373fb40c3f895e04623633057160a217005b04816a957094ae3c3d66fe21dca0",
+    "start_frame_after_resample": 0,
+    "wav_frames": 11148,
+    "pcm_file_sha256": "c4419a72d4f6b48bc15b8a628c2d598007f82e3a29907ed447ee8f8a9adff3f7"
+  },
+  "wire.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/100-CC0-wood-metal-SFX/metal_hit_02.ogg",
+    "collection": "100-CC0-wood-metal-SFX",
+    "credit": "rubberduck",
+    "license": "CC0-1.0",
+    "original_sha256": "9074c0828727bd00834cabcaaf5b8cbff2cfad7b45676b95d86c0919e444f8b1",
+    "start_frame_after_resample": 98,
+    "wav_frames": 8767,
+    "pcm_file_sha256": "0d0a7cd42a2a09cd9172cca2aea1fa0ab4044e5802a8e193605ef8ffdc729a21"
+  },
+  "scatter.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/100-CC0-wood-metal-SFX/metal_falling_02.ogg",
+    "collection": "100-CC0-wood-metal-SFX",
+    "credit": "rubberduck",
+    "license": "CC0-1.0",
+    "original_sha256": "df317939deadccb4c1b4c83f7b18d549cb0b4d46ed996607d703f1a6122fea6f",
+    "start_frame_after_resample": 769,
+    "wav_frames": 24622,
+    "pcm_file_sha256": "8542dddcd0320e378fe50af2b35fee90a735527846047189a71945200f5f4905"
+  },
+  "door.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/100-CC0-wood-metal-SFX/metal_slam_01.ogg",
+    "collection": "100-CC0-wood-metal-SFX",
+    "credit": "rubberduck",
+    "license": "CC0-1.0",
+    "original_sha256": "a335ccf202578bd740f930f0648a4dcbbbce3ebb2519335be023532578f56176",
+    "start_frame_after_resample": 918,
+    "wav_frames": 12466,
+    "pcm_file_sha256": "ac676aca16a137a3496abec4c3b33866304ad09b6e5fa344d972fa3954ff5141"
+  },
+  "drum.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/Micro%20Pack%20-%20Chairmat/Chair%20Roll%201.wav",
+    "collection": "Micro Pack - Chairmat",
+    "credit": "CC0 Sounds / Micro Pack",
+    "license": "CC0-1.0",
+    "original_sha256": "af72be022303b990a202971100f5f93b026aaa920f8b81121f1f42d4cb184207",
+    "start_frame_after_resample": 0,
+    "wav_frames": 96000,
+    "pcm_file_sha256": "4b30760cbf64593dd477fe5a3b42ea3dc9f90a811d258fbecae5259e9141458e"
+  },
+  "bearing.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/Micro%20Pack%20-%20Chairmat/Chair%20Roll%202.wav",
+    "collection": "Micro Pack - Chairmat",
+    "credit": "CC0 Sounds / Micro Pack",
+    "license": "CC0-1.0",
+    "original_sha256": "450eaa2917411d9018c2f1eb6057d4b893aa6aa337311c5ae4016d45a8c3a901",
+    "start_frame_after_resample": 0,
+    "wav_frames": 144000,
+    "pcm_file_sha256": "fa217aff67bc0d2dc2b0ba3a05f7591e3ab2524d97b7d021d2688119fe0d22fe"
+  },
+  "roll.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/Micro%20Pack%20-%20Small%20Can/Small%20Can%20-%20Roll%20on%20Tile.wav",
+    "collection": "Micro Pack - Small Can",
+    "credit": "CC0 Sounds / Micro Pack",
+    "license": "CC0-1.0",
+    "original_sha256": "426f3a6b7296e256035f35c434a213176aa44ce6c78ce9f17442a39d94b2895c",
+    "start_frame_after_resample": 1,
+    "wav_frames": 47436,
+    "pcm_file_sha256": "ca13ca006671c60835118b566fb82642f475c292dab77b2a2e25609aa3c53b85"
+  },
+  "dent.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/Micro%20Pack%20-%20Small%20Can/Small%20Can%20-%20Dent%201.wav",
+    "collection": "Micro Pack - Small Can",
+    "credit": "CC0 Sounds / Micro Pack",
+    "license": "CC0-1.0",
+    "original_sha256": "7b3ceb78d5a7c4ceb703076af749a5699b7f91aeb5c8444f3616132525989494",
+    "start_frame_after_resample": 0,
+    "wav_frames": 6813,
+    "pcm_file_sha256": "77e88870820e7d33044dbe4e0323335fc4c10974c0739389651aa4b1b7bf5235"
+  },
+  "crush.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/Micro%20Pack%20-%20Small%20Can/Small%20Can%20-%20Crush%202.wav",
+    "collection": "Micro Pack - Small Can",
+    "credit": "CC0 Sounds / Micro Pack",
+    "license": "CC0-1.0",
+    "original_sha256": "04573e561602b8c5d5227fdb96c83b00a810ddc8b121a8a4b7299000bd5c67c2",
+    "start_frame_after_resample": 0,
+    "wav_frames": 42665,
+    "pcm_file_sha256": "6d1a1e4dd2a676c4aa3ca33f8459eeb237a7b2f6964414f950ac174acf01ff94"
+  },
+  "veil.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/Micro%20Pack%20-%20Organic%20Wooshes/Gentle%20Swish.wav",
+    "collection": "Micro Pack - Organic Wooshes",
+    "credit": "CC0 Sounds / Micro Pack",
+    "license": "CC0-1.0",
+    "original_sha256": "11d39fa96334ef67edd9ba8c09880b4eae1fb1d4bbfd978bf9a845bebffc5885",
+    "start_frame_after_resample": 145,
+    "wav_frames": 15523,
+    "pcm_file_sha256": "9174116ff736b01d5427561d6f6cae919f37734a3b3f9a053375c2ffa6de9306"
+  },
+  "cut.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/Micro%20Pack%20-%20Organic%20Wooshes/Swish%201.wav",
+    "collection": "Micro Pack - Organic Wooshes",
+    "credit": "CC0 Sounds / Micro Pack",
+    "license": "CC0-1.0",
+    "original_sha256": "f1a0e150720bb766fd95cfac9cb22d9648df40ff3c266579ee42982d4e9a3c4e",
+    "start_frame_after_resample": 0,
+    "wav_frames": 6387,
+    "pcm_file_sha256": "989abd52f888bd598f648444e475ffb3afa371436e3688e6d7a77066e88b54ca"
+  },
+  "rush.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/Micro%20Pack%20-%20Organic%20Wooshes/Swish%205.wav",
+    "collection": "Micro Pack - Organic Wooshes",
+    "credit": "CC0 Sounds / Micro Pack",
+    "license": "CC0-1.0",
+    "original_sha256": "0eed3cd4a8d1c080c66a223cab50b126608b5d40962ba28b7081f5e833267c2d",
+    "start_frame_after_resample": 46,
+    "wav_frames": 9992,
+    "pcm_file_sha256": "fef92d7aedcea623fa8af52793174e93ec89808e64d73d4d33b82ff11ca9908b"
+  },
+  "gust.wav": {
+    "source": "https://cc0-sounds.exi.software/sounds/Micro%20Pack%20-%20Chairmat/Woom%203.wav",
+    "collection": "Micro Pack - Chairmat",
+    "credit": "CC0 Sounds / Micro Pack",
+    "license": "CC0-1.0",
+    "original_sha256": "78f1c30d45d181cda1033b30c994b70c4596b45dd8277c9be6b9345dee23db85",
+    "start_frame_after_resample": 0,
+    "wav_frames": 41091,
+    "pcm_file_sha256": "328731ff8dbe58826da9b6c0c7074c0c9dad8563b42148ab2d0d760ca6f23222"
+  }
+}

@@ -1,0 +1,22 @@
+#!/bin/zsh
+set -euo pipefail
+cd "${0:A:h:h:h}"
+tmp_root=${TMPDIR:-/tmp}
+home_dir=$(mktemp -d "${tmp_root:A}/naiwa-input.XXXXXXXX")
+# Only copy shader files. Reuse the editor cache if one exists. Save data,
+# configuration and log files never enter or leave the disposable profile.
+editor_cache="$HOME/Library/Application Support/Godot/app_userdata/奶团飞车/shader_cache"
+if [[ -d "$editor_cache" && -z ${NAIWA_INPUT_CACHE+x} ]];then
+ NAIWA_INPUT_CACHE=$editor_cache
+fi
+export NAIWA_TEST_HOME="$home_dir" HOME="$home_dir" CFFIXED_USER_HOME="$home_dir"
+trap '[[ "$home_dir" == */naiwa-input.???????? ]] && rm -rf -- "$home_dir"' EXIT
+data_dir="$HOME/Library/Application Support/Godot/app_userdata/奶团飞车"
+mkdir -p "$data_dir/shader_cache" "$HOME/Library/Logs"
+if [[ -n ${NAIWA_INPUT_CACHE:-} ]];then
+  [[ -d "$NAIWA_INPUT_CACHE" && "${NAIWA_INPUT_CACHE:t}" == shader_cache ]]
+  /usr/bin/rsync -a --include='*/' --include='*.metal.cache' --exclude='*' "$NAIWA_INPUT_CACHE/" "$data_dir/shader_cache/"
+fi
+"${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}" --path "$PWD" --position 3500,4100 --resolution 1280x720 --fixed-fps 60 --disable-vsync --audio-driver Dummy --quit-after 2300 --script "$PWD/production/tools/input_test.gd" 2>&1 | tee "$HOME/check.log"
+grep -q 'Input checks: .* Failures: 0' "$HOME/check.log"
+if grep -q 'ERROR:' "$HOME/check.log"; then exit 14; fi

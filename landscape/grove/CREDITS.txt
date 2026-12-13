@@ -1,0 +1,49 @@
+奶团飞车 · 林地与高山植被
+
+以下素材来自 Poly Haven，许可为 CC0 1.0。派生网格、贴图与接触遮蔽已打包，游戏运行时不联网。
+https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Fern 02  ·  Rob Tuytel, Rico Cilliers
+https://polyhaven.com/a/fern_02
+沿原始叶片 UV 重建不同精度的蕨叶曲面，保留叶脉、缺口与透光轮廓
+
+Rock Moss Set 02  ·  Kless Gyzen
+https://polyhaven.com/a/rock_moss_set_02
+选取五块岩体，重建多档网格，提取反照率、法线与接触遮蔽
+
+Tree Stump 01  ·  Rob Tuytel
+https://polyhaven.com/a/tree_stump_01
+树桩多级减面、遮蔽与湿度渐变
+
+Dry Branches Medium 01  ·  Rico Cilliers
+https://polyhaven.com/a/dry_branches_medium_01
+落枝多级减面，依实际坡面拟合接地点
+
+Celandine 01  ·  Rob Tuytel, Rico Cilliers
+https://polyhaven.com/a/celandine_01
+林下黄色花簇与叶片，保留真实透光轮廓
+
+Pine Tree 01  ·  Rob Tuytel, Rico Cilliers
+https://polyhaven.com/a/pine_tree_01
+针叶树皮底色与法线
+
+Fir Tree 01  ·  Rob Tuytel, Rico Cilliers
+https://polyhaven.com/a/fir_tree_01
+针叶小枝底色与轮廓，用于重组不同方向的枝条和下垂针簇
+
+Tree Small 02  ·  Rico Cilliers
+https://polyhaven.com/a/tree_small_02
+原始叶片底色与轮廓，重新组合为枝冠、灌丛与地表落叶
+
+Mossy Rock  ·  Rob Tuytel
+https://polyhaven.com/a/mossy_rock
+潮湿树皮、根系与苔岩上的附生植被底色与微表面法线
+
+Bark Brown 02  ·  Rob Tuytel
+https://polyhaven.com/a/bark_brown_02
+沿用原工程 landscape/textures/bark.jpg 与 grooves.jpg 的阔叶树皮材质
+
+新树干、根叉、枝冠、云杉分轮枝条、灌木、草叶和高山花朵由本项目建模生成。
+贴图重组、各档几何、位置采样和检查脚本位于同目录的 authoring 文件夹。
+模型来源及每个下载文件的校验值见 authoring/sources.json。

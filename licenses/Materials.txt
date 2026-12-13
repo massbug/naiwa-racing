@@ -1,0 +1,81 @@
+奶团飞车 · 山地与路面素材
+
+游戏离线运行。下列底色、法线、高度和 HDR 图根据 CC0 1.0 许可使用。项目重新组合了材质通道、湿度与接触控制图。
+https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
+
+地表与结构
+
+loam  ·  Forest Ground 06  ·  Charlotte Baglioni
+https://polyhaven.com/a/forest_ground_06
+
+silt  ·  Muddy Tracks  ·  Amal Kumar
+https://polyhaven.com/a/muddy_tracks
+
+litter  ·  Mud Forest  ·  eye-candy.xyz
+https://polyhaven.com/a/mud_forest
+
+road  ·  Asphalt 04  ·  Jenelle van Heerden, Sergej Majboroda
+https://polyhaven.com/a/asphalt_04
+
+repair  ·  Road Damaged  ·  Dimitrios Savva
+https://polyhaven.com/a/road_damaged
+
+outcrop  ·  Rock Face 04  ·  Dimitrios Savva
+https://polyhaven.com/a/rock_face_04
+
+talus  ·  Aerial Rocks 01  ·  Rob Tuytel
+https://polyhaven.com/a/aerial_rocks_01
+
+grit  ·  Gravel Ground 01  ·  Rob Tuytel
+https://polyhaven.com/a/gravel_ground_01
+
+brook  ·  River Small Rocks  ·  Rob Tuytel, Rico Cilliers
+https://polyhaven.com/a/river_small_rocks
+
+larch  ·  Wood Planks Grey  ·  Rob Tuytel
+https://polyhaven.com/a/wood_planks_grey
+
+pour  ·  Concrete Slab Wall  ·  Dimitrios Savva
+https://polyhaven.com/a/concrete_slab_wall
+
+lichen  ·  Concrete Moss  ·  Rob Tuytel
+https://polyhaven.com/a/concrete_moss
+
+环境光与天空
+
+Monk's Forest  ·  Greg Zaal
+https://polyhaven.com/a/monks_forest
+
+Kloofendal 38d Partly Cloudy (Pure Sky)  ·  Greg Zaal, Jarod Guest
+https://polyhaven.com/a/kloofendal_38d_partly_cloudy_puresky
+
+高山地形
+
+本项目使用 Mapzen Terrain Tiles 的 N46E007 和 N46E008 高程数据。山体已重采样、变形、雕刻并与虚构路线融合，不能用于真实导航。
+Terrain Tiles was accessed on 2026-12-13 from https://registry.opendata.aws/terrain-tiles/
+https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+Produced using Copernicus data and information funded by the European Union - EU-DEM layers.
+SRTM data courtesy of the U.S. Geological Survey.
+
+林地和植物的详细资料见 landscape/grove/CREDITS.txt。
+车手及载具的纹理资料见 vehicles/Materials.txt。
+字体授权见 ui/OFL.txt，Godot 与早期工程依赖的许可一并保留在 licenses 目录下。
+
+以下是旧版工程中随附资源的原始说明。部分资源仅供兼容旧场景和编辑时使用。
+
+本项目将 Poly Haven 的以下环境纹理打包进游戏，许可均为 CC0。游戏可离线运行。
+
+landscape/textures 包含公路、山坡与岩壁的颜色图和 OpenGL 法线图。
+[Asphalt 02](https://polyhaven.com/a/asphalt_02)
+[Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock)
+[Rock Face 03](https://polyhaven.com/a/rock_face_03)
+
+同一目录包含林地颜色、法线和泥地落叶颜色。其中 bark 和 grooves 包含树皮颜色与法线，其余树冠、蕨类、苔藓等由程序绘制。
+[Forest Ground 04](https://polyhaven.com/a/forest_ground_04)
+[Brown Mud Leaves 01](https://polyhaven.com/a/brown_mud_leaves_01)
+[Bark Brown 02](https://polyhaven.com/a/bark_brown_02)
+[Poly Haven Asset License](https://polyhaven.com/license)
+
+day.hdr 使用 Andreas Mischok 的 Alps Field 山地环境 HDR 图，为车辆和道路提供户外反射和间接光。场景可见的雪峰与云层由程序另行生成。
+[Alps Field](https://polyhaven.com/a/alps_field)

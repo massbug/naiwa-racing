@@ -1,0 +1,724 @@
+extends Node
+## Vehicle and surface sound are separate. The race supplies position, contact
+## state and event timing. The mixer interpolates gains and pitch continuously,
+## even across a pause, a camera cut, or a change of road surface.
+
+const Bank = preload("res://ui/sound_bank.gd")
+const Track = preload("res://race/track.gd")
+const LOOPS := ["alpine","grove","tarmac","gravel","timber","spray","scrub",
+	"load","coast","wind","pressure","collar","surge","falls","rill",
+	"tin","skiff","cart","latex","chair"]
+enum { ALPS, FOREST, ROAD, MUD, WOOD, WATER, SLIDE, LOAD, COAST, WIND,
+	PRESSURE, COLLAR, BOOST, FALLS, CREEK, CAR }
+const BODY_GAIN := [.239,.292,.193,.286,.261]
+const WHEEL_RATE := [1.05,.93,1.23,.87,1.02]
+# Camera changes redistribute energy and perspective. The unshielded trailing
+# camera hears brighter air. The seat hears more body, low pressure and cloth.
+const CHASSIS_MIX := [1.,.791,1.139,.89]
+const CONTACT_MIX := [1.,1.23,.926,.86]
+const WIND_MIX := [1.,.812,.493,1.121]
+const BUFFET_MIX := [.78,.92,1.36,.74]
+const MAX_VOICES := 24
+const FLEX := [["flex_tin0","flex_tin1"],["flex_skiff0","flex_skiff1"],
+	["flex_cart0","flex_cart1"],["flex_latex0","flex_latex1"],["flex_chair0","flex_chair1"]]
+
+var _water_pan := AudioEffectPanner.new()
+var _pan_spray := 0.
+var _water_tail := 0.
+var _board := false
+var _collar := 0.
+var _throttle := 0.
+var _acceleration := 0.
+var _resist := 0.
+var _roughness := 0.
+var _recovery := 0.
+var _duck := 0.
+var _airborne := 0.
+var _falling := 0.
+var _charging := false
+var _last_hub := Vector4.ZERO
+var _last_contact := .0
+var _next_shock := 0.
+var _next_grain := 0.
+var _next_tree := 0.
+var _next_scuff := 0.
+var _next_vent := 0.
+var _next_portal := 0.
+var _gust := 1.
+var _last_launch := PackedFloat32Array([-1.,-1.,-1.,-1.,-1.])
+var _next_voice := 0
+var _last_boost := PackedFloat32Array([-1.,-1.,-1.,-1.,-1.])
+var muted := false
+var levels:=preload("res://ui/levels.gd").new()
+var _audition: AudioStreamPlayer
+var _audition_time:=.0
+var _audition_peak:=.0
+var _audition_channel:=-1
+var beds: Array[AudioStreamPlayer] = []
+var voices: Array[AudioStreamPlayer] = []
+var _fading: Array[AudioStreamPlayer] = []
+var _target := PackedFloat32Array()
+var _rate := PackedFloat32Array()
+var _gains := PackedFloat32Array()
+var _buses: Array[StringName] = []
+var _master: StringName
+var _field: StringName
+var _left: StringName
+var _right: StringName
+var _pans: Array[AudioEffectPanner] = []
+var _pan_target := PackedFloat32Array([0.,0.,0.,0.,0.])
+var _air_pan := AudioEffectPanner.new()
+var _reverb := AudioEffectReverb.new()
+var _echo := AudioEffectDelay.new()
+var _tone := AudioEffectLowPassFilter.new()
+var _rng := RandomNumberGenerator.new()
+var _previous := PackedFloat32Array([INF,INF,INF,INF,INF])
+var _passes := PackedFloat32Array([0.,0.,0.,0.,0.])
+var _last_driver := -1
+var _last_time := -1.
+var _next_brush := 0.
+var _next_splash := 0.
+var _wet := 0.
+var _ground := 1.
+var _surface := 0.
+var _trees := 0.
+var _approach := 0.
+var _skid := 0.
+var _cave_target := 0.
+var _cave := 0.
+var _air_side := 0.
+var _falls := 0.
+var _stream := 0.
+var _tunnel := 0.
+var _view := 0
+var _draft := 0.
+var _last_spray := PackedFloat32Array([-1.,-1.,-1.,-1.,-1.])
+
+func _bus(label: String,parent_bus: StringName,effect: AudioEffect=null) -> StringName:
+	var bus := StringName("Naiwa_%d_%s"%[get_instance_id(),label])
+	var n := AudioServer.bus_count
+	AudioServer.add_bus()
+	AudioServer.set_bus_name(n,bus)
+	AudioServer.set_bus_send(n,parent_bus)
+	if effect: AudioServer.add_bus_effect(n,effect)
+	_buses.append(bus)
+	return bus
+
+func _mixer() -> void:
+	# Keep the game's effects, mute and limiter isolated from the editor and
+	# any host project's Master bus. Children are removed in reverse order.
+	var limit := AudioEffectHardLimiter.new()
+	limit.ceiling_db = -2.4
+	limit.release = .141
+	_master = _bus("Mix",&"Master",limit)
+	_tone.cutoff_hz = 17600.
+	_tone.resonance = .48
+	_field = _bus("Course",_master,_tone)
+	var bus_idx := AudioServer.get_bus_index(_field)
+	# Reserve peak headroom where water, tyre and body sum during a landing.
+	# UI and countdown chimes stay on the dry bus.
+	AudioServer.set_bus_volume_db(bus_idx,-2.05)
+	_echo.tap1_delay_ms = 48.
+	_echo.tap2_delay_ms = 103.
+	_echo.tap1_level_db = -60.
+	_echo.tap2_level_db = -60.
+	_echo.tap1_pan = -.48
+	_echo.tap2_pan = .56
+	_echo.feedback_active = false
+	AudioServer.add_bus_effect(bus_idx,_echo)
+	_reverb.predelay_msec = 26.
+	_reverb.predelay_feedback = .18
+	_reverb.room_size = .81
+	_reverb.damping = .52
+	_reverb.spread = .94
+	_reverb.hipass = .23
+	_reverb.dry = 1.
+	_reverb.wet = .035
+	AudioServer.add_bus_effect(bus_idx,_reverb)
+	var left_pan := AudioEffectPanner.new()
+	left_pan.pan = -.62
+	var right_pan := AudioEffectPanner.new()
+	right_pan.pan = .62
+	_left = _bus("Left",_field,left_pan)
+	_right = _bus("Right",_field,right_pan)
+	var spray_bus := _bus("Spray",_field,_water_pan)
+	var wind_bus := _bus("Air",_field,_air_pan)
+	for i in LOOPS.size():
+		var channel := _field
+		if i==WATER:
+			channel = spray_bus
+		elif i==WIND or i==PRESSURE or i==COLLAR:
+			channel = wind_bus
+		elif i==FALLS:
+			channel = _right
+		elif i>=CAR:
+			var panner := AudioEffectPanner.new()
+			channel = _bus(LOOPS[i],_field,panner)
+			_pans.append(panner)
+		var player := _player(channel)
+		player.stream = Bank.LOOPS[LOOPS[i]]
+		beds.append(player)
+
+func _player(channel: StringName) -> AudioStreamPlayer:
+	var p := AudioStreamPlayer.new()
+	p.bus = channel
+	p.volume_db = -80.
+	add_child(p)
+	return p
+
+func _ready() -> void:
+	# Silent automated rendering needs no playback, but Godot's Movie Writer
+	# also uses the Dummy driver and must receive the complete game mix.
+	if AudioServer.get_driver_name()=="Dummy" and Engine.get_write_movie_path().is_empty():
+		set_process(false)
+		return
+	_rng.seed = 568167
+	_mixer()
+	_audition=_player(_master)
+	for i in MAX_VOICES: voices.append(_player(_field))
+	_target.resize(beds.size())
+	_gains.resize(beds.size())
+	_rate.resize(beds.size())
+	_rate.fill(1.)
+	if muted: toggle(true)
+
+func toggle(value: bool) -> void:
+	muted = value
+	if _buses.is_empty(): return
+	AudioServer.set_bus_mute(AudioServer.get_bus_index(_master),muted)
+	if muted:
+		_fading.clear()
+		end_audition()
+		for voice in voices: voice.stop()
+		for player in beds:
+			player.stop()
+			player.volume_db = -80.
+		_gains.fill(0.)
+
+func _play(clip: String,volume: float,rate:=1.,side:=0.,dry:=false) -> void:
+	volume *= levels.one_shot(clip)
+	if muted or volume<.009 or voices.is_empty(): return
+	# Reuse a bounded voice pool. Preserve the stronger impacts if several
+	# rivals all hit an interaction on the same simulation step.
+	# Use a rolling search for a free voice. Query the audio server for
+	# playback position only if all 24 voices are actually occupied.
+	var slot := -1
+	for offset in MAX_VOICES:
+		var id := (_next_voice+offset)%MAX_VOICES
+		if not voices[id].playing:
+			slot = id
+			break
+	if slot<0:
+		var quietest := volume
+		for id in MAX_VOICES:
+			var voice := voices[id]
+			var remaining := 1.-voice.get_playback_position()/maxf(.03,voice.stream.get_length())
+			var weight := voice.volume_linear*remaining
+			if weight<quietest:
+				quietest = weight
+				slot = id
+		if slot<0: return
+	_next_voice = (slot+1)%MAX_VOICES
+	var chosen := voices[slot]
+	_fading.erase(chosen)
+	chosen.stop()
+	chosen.stream = Bank.CUES[clip]
+	chosen.bus = _master if dry else _left if side<-.32 else _right if side>.32 else _field
+	chosen.pitch_scale = clampf(rate,.5,1.8)
+	chosen.volume_linear = volume
+	chosen.play()
+
+func car_select(driver:int) -> void:
+	cue("select")
+	_play(FLEX[driver][0],.169,_rng.randf_range(.95,1.03),.11,true)
+
+func course_select(forest:bool) -> void:
+	# The dry selector locates the cut, followed by a short natural tail
+	# from the destination surface. The rest is a continuous bed crossfade.
+	_play("select",.184,1.07 if forest else .94,0.,true)
+	_play("leaves" if forest else "pass",.247 if forest else .19,.94 if forest else 1.13,0.,true)
+
+func cue(kind: String) -> void:
+	match kind:
+		"select","click": _play("select",.27,_rng.randf_range(.97,1.04),0.,true)
+		"start": _play("start",.43,1.,0.,true)
+		"count": _play("count",.38,1.,0.,true)
+		"go": _play("go",.445,1.,0.,true)
+		"line","finish": _play("line",.52,1.,0.,true)
+		"fork","hint": _play("select",.27,.745,0.,true)
+		"pair": _play("burst",.44)
+		"land": _play("land_dirt" if _surface>.5 else "land_asphalt",.55)
+		"out","blast": _play("retire_"+LOOPS[CAR+maxi(0,_last_driver)],.83)
+		_:
+			if Bank.CUES.has(kind): _play(kind,.37)
+
+func event(kind: String,c: Dictionary,info,game) -> void:
+	if muted or beds.is_empty(): return
+	var me: Dictionary = game.me
+	if c.alt!=me.alt and not game.exhibition: return
+	var dx: float = c.u-me.u
+	var dz: float = c.s-me.s
+	if kind=="splash":
+		dx = info.u-me.u
+		dz = info.s-me.s
+	var d := sqrt(dx*dx+dz*dz)
+	var side := clampf(dx/maxf(1.3,absf(dz)*.43),-1.,1.)
+	var amp := 1.
+	if c.bot or kind=="splash":
+		amp = (1. if game.exhibition else .615)/(1.+d*(.042 if game.exhibition else .152))
+	var pitch := _rng.randf_range(.922,1.086)
+	match kind:
+		"go","line","fork","hint":
+			if not c.bot: cue(kind)
+		"pass":
+			# Per-rival crossings are detected by motion(), in both directions.
+			pass
+		"land":
+			var dirt: bool = game.forest or (c.s>490. and c.s<1173. and not c.alt)
+			var force := smoothstep(2.,15.,c.impact)
+			var weight := lerpf(.42,.854,force)
+			if not c.bot:
+				_duck = .43+.41*force
+				_recovery = force
+			_flex(c.idx,amp*(.207+.166*force),side)
+			_play("land_dirt" if dirt else "land_asphalt",amp*weight,pitch,side)
+			if c.get("wetness",0.)>.34: _play("splash",amp*.41,pitch,side)
+		"wall":
+			if not c.bot:
+				side = signf(c.u)
+				_duck = .47
+			_play("wall",amp*.527,pitch,side)
+			_flex(c.idx,amp*.209,-side)
+		"hit":
+			if not c.bot: _duck = .61
+			_play("hit",amp*.57,pitch,side)
+			_flex(c.idx,amp*.32,side)
+		"out":
+			_play("retire_"+LOOPS[CAR+int(c.idx)],amp*(.784 if c.idx==3 else .915),1.,side)
+		"gate":
+			_play("gate",amp*.845,pitch,side)
+		"boost","strip":
+			if game.time-_last_boost[c.idx]<.33 and game.time>=_last_boost[c.idx]: return
+			_last_boost[c.idx] = game.time
+			if not c.bot: _duck = maxf(_duck,.43)
+			_play("boost",amp*(.312 if c.bot else .47),pitch*(1.18 if kind=="strip" else 1.),side)
+		"drift":
+			_play("boost",amp*.328,1.24,side)
+		"fly":
+			if not c.bot:
+				_play("lip",.289,pitch,side)
+				_duck = .346
+			_play("fly",amp*(.134 if c.bot else .352),pitch,side)
+		"skill":
+			match str(info):
+				"smoke": _play("mist",amp*.47,pitch,side)
+				"rope": _play("whip",amp*.46,pitch,side)
+				"dash": _play("boost",amp*.414,1.19,side)
+				"stone": _play("whip",amp*.37,1.31,side)
+				"soda": _play("soda",amp*.218,.89,side)
+		"launch":
+			# Preserve the first transient in a volley. Shorten the perceived
+			# tail of repeated launches so the route remains audible.
+			if info.kind=="pair" and info.side!=1: return
+			var age: float = game.time-_last_launch[c.idx]
+			var attack := 1. if age>.37 or age<0. else .63
+			_last_launch[c.idx] = game.time
+			var level := amp*attack*(.81 if c.bot else 1.)
+			match info.kind:
+				"pair": _play("burst",level*.426,pitch,side)
+				"balloon": _play("bubble",level*.208,_rng.randf_range(.69,1.4),side)
+				"soda": _play("soda",level*.217,pitch,side)
+		"splash":
+			if info.kind in ["balloon","soda"] and d<19.:
+				# A volley can hit the same puddle many times within one mixer
+				# block. Let the spray tails overlap without masking every other car.
+				if game.time-_last_spray[c.idx]<.127 and game.time>=_last_spray[c.idx]: return
+				_last_spray[c.idx] = game.time
+				_play("splash",amp*(.201 if info.kind=="balloon" else .313),pitch,side)
+		"jam": _play("jam",amp*.54,pitch,side)
+		"block": _play("block",amp*.46,pitch,side)
+		"fog": _play("mist",amp*.39,.73,side)
+
+func _bed(i: int,level: float,pitch:=1.) -> void:
+	_target[i] = maxf(0.,level)
+	_rate[i] = maxf(.41,pitch)
+
+func _idle() -> void:
+	# Pause/retry can happen amid a volley. Fade its old world voices,
+	# leaving menu cues free to play immediately. A finish calls settle()
+	# in the same tick and keeps the whole tail.
+	_fading.clear()
+	for voice in voices:
+		if voice.playing and voice.bus!=_master: _fading.append(voice)
+	_target.fill(0.)
+	_air_side = 0.
+	_pan_spray = 0.
+	_collar = 0.
+	_airborne = 0.
+	_duck = 0.
+	_tunnel = _cave_target
+	_cave_target = 0.
+	_last_driver = -1
+	_last_time = -1.
+
+func settle() -> void:
+	# Leave the driver by the road. Keep the local ambience under the
+	# celebration, or under the final thumps and creaks of the wreckage.
+	if beds.is_empty(): return
+	_fading.clear()
+	_cave_target = _tunnel
+	_breeze(.134*(1.-.81*_tunnel))
+	_bed(FALLS,_falls*.65)
+	_bed(CREEK,_stream*.74)
+
+func showroom(wood: bool) -> void:
+	if beds.is_empty(): return
+	_trees = 1. if wood else 0.
+	_cave_target = 0.
+	_breeze(.155)
+
+func _breeze(level: float) -> void:
+	_bed(ALPS,level*sqrt(1.-_trees))
+	_bed(FOREST,level*sqrt(_trees))
+
+func _watercourses(s: float,lateral: float,forest: bool,velocity: float) -> void:
+	# Near-field sources only. Falls sit to the right of the route, with
+	# shorter, wider streams beneath the three forest bridges.
+	var distance := absf(s-1052.) if forest else minf(absf(s-362.),absf(s-1441.))
+	var approach := clampf(velocity/343.,0.,.17)
+	if distance<73.:
+		var offset := 1052.-s if forest else (362.-s if s<900. else 1441.-s)
+		var cross := maxf(9.,20.-lateral)
+		var range_m := sqrt(offset*offset+cross*cross)
+		_falls = .174*(1.-smoothstep(12.,73.,range_m))*minf(1.33,20./range_m)
+		_bed(FALLS,_falls,1.+approach*offset/range_m)
+	else:
+		_falls = 0.
+		_target[FALLS] = 0.
+	var stream_d := minf(absf(s-320.),minf(distance,absf(s-1825.)))
+	_stream = .14*(1.-smoothstep(1.5,33.,stream_d)) if forest else 0.
+	_bed(CREEK,_stream)
+
+func _flex(id: int,volume: float,side: float) -> void:
+	_play(FLEX[id][_rng.randi_range(0,1)],volume,_rng.randf_range(.82,1.19),side)
+
+func _opponents(game,me: Dictionary) -> void:
+	for c in game.cars:
+		var idx: int = c.idx
+		if idx==me.idx: continue
+		var z: float = c.s-me.s
+		if c.off or c.out or c.finish or c.alt!=me.alt or absf(z)>46.:
+			_target[CAR+idx] = 0.
+			_previous[idx] = INF
+			continue
+		var x: float = c.u-me.u
+		var closing: float = c.v-me.v
+		var d := sqrt(x*x+z*z+1.21)
+		_pan_target[idx] = .86*clampf(1.65*x/d,-1.,1.)
+		# Project both velocities onto the line of sight. Relative pitch crosses
+		# unity continuously at the listener, including a lateral cut across a lane.
+		var listener: float = (me.v*z+me.vu*x)/d
+		var source: float = (c.v*z+c.vu*x)/d
+		var ratio := clampf((343.+listener)/(343.+source),.82,1.21)
+		var volume: float = BODY_GAIN[idx]*.77*exp(-d*.123)*smoothstep(.8,16.,c.v)
+		if c.air: volume*=.22
+		if c.nitro: volume*=1.16
+		_bed(CAR+idx,volume*(1.-.69*_airborne),ratio*clampf(.43+c.v*.0182,.52,1.46))
+		# Fire just ahead of the closest point, so the pressure front and
+		# the passing vehicle reach the camera at the same moment.
+		if is_finite(_previous[idx]) and absf(z-_previous[idx])<8. and absf(closing)>2.:
+			var lead := .119*closing
+			var crossed := (_previous[idx]+lead)*closing<0. and (z+lead)*closing>=0.
+			var missed := _previous[idx]*z<=0. and absf(z)<1.6
+			if (crossed or missed) and game.time>_passes[idx] and me.v>8.:
+				_passes[idx] = game.time+1.16
+				var strength := smoothstep(1.,17.,absf(closing))
+				var gain := (.12+.284*strength)*(1.-smoothstep(2.15,9.2,absf(x)))
+				var rate := _rng.randf_range(.81,.94)+.28*strength
+				_play("pass" if closing<0. else "draft",gain,rate,signf(x))
+				if gain>.15: _flex(idx,gain*.331,signf(x))
+		_previous[idx] = z
+
+func _begin(me: Dictionary,time: float) -> void:
+	_previous.fill(INF)
+	_passes.fill(0.)
+	_last_spray.fill(-1.)
+	_last_boost.fill(-1.)
+	_last_launch.fill(-1.)
+	_last_driver = me.idx
+	_next_brush = me.s+10.
+	_next_tree = me.s+15.
+	_next_grain = me.s+10.
+	_next_splash = time
+	_next_shock = time+.25
+	_next_scuff = time
+	_next_vent = time+.12
+	_next_portal = time
+	_last_hub = me.get("hub",Vector4.ZERO)
+	_last_contact = me.get("surface_feedback",0.)
+	_board = me.get("timber",false)
+	_charging = false
+	_water_tail = 0.
+	_wet = 0.
+	_roughness = 0.
+	_skid = 0.
+	_recovery = 0.
+	_airborne = 0.
+	_falling = 0.
+	_duck = 0.
+
+func _contact(me: Dictionary,dt: float,t: float,s: float) -> void:
+	var speed: float = me.v
+	var board: bool = me.get("timber",false)
+	var roll := smoothstep(4.,37.,speed)*_ground
+	if _board!=board and roll>.02:
+		_play("bridge",(.22+.19*roll)*(1. if board else .82),.72+.52*roll)
+	_board = board
+	var wet := clampf(me.get("wetness",0.),0.,1.)*_ground
+	var left: float = me.get("wet_left",wet)
+	var right: float = me.get("wet_right",wet)
+	# Contact sample is taken at each rear wheel, on the same puddle
+	# coverage as the particles. A shallow film stays on the tyre briefly.
+	if wet>.03: _pan_spray = clampf(.77*(right-left),-.71,.71)
+	else: _pan_spray*=exp(-dt*4.)
+	if wet>.25 and _wet<=.25 and speed>7. and t>_next_splash:
+		var deep := wet>.67 or left+right>.91
+		_play("sheet" if deep else "spritz",(.091+.162*roll)*(.65+.38*wet),_rng.randf_range(.76,1.16),_pan_spray)
+		_next_splash = t+(.56 if deep else .42)
+	_water_tail = maxf(_water_tail*exp(-dt*6.1),wet)
+	_wet = wet
+	var hub: Vector4 = me.get("hub",Vector4.ZERO)
+	var contact: float = me.get("surface_feedback",0.)
+	var change := (hub-_last_hub).length()*.73+absf(contact-_last_contact)
+	_last_hub = hub
+	_last_contact = contact
+	# Normalize by travelled metres so the same rut is not twice as loud
+	# when the display rate changes from 60 to 30 Hz.
+	var deformation := change/maxf(.43,speed*dt)
+	_roughness = maxf(_roughness*exp(-dt*10.),smoothstep(.0015,.022,deformation)*roll)
+	var braking: float = me.drive.brake
+	var slip := clampf(absf(me.slide)+.74*braking,0.,1.)*_ground
+	var curve := absf(me.steer)*smoothstep(21.,46.,speed)
+	var grip := clampf(slip+smoothstep(.37,.93,curve)*.46,0.,1.)
+	if grip>.31 and _skid<=.31 and t>_next_scuff and speed>10.:
+		var key := "stones" if _surface>.55 else "scuff"
+		_play(key,.115+.126*grip,_rng.randf_range(.78,1.23),-signf(me.steer))
+		_next_scuff = t+.66
+	_skid = grip*_ground
+	if roll<.035 or me.land>.17: return
+	var damage := clampf(float(me.dmg)*.28,0.,1.)
+	if t>_next_shock:
+		var transfer := maxf(absf(me.steer)*.63,absf(me.slide))
+		var shock := clampf(.14+.73*_roughness+.28*transfer+.47*me.rumble+.23*damage,.0,1.)
+		# Avoid a metronome on glassy pavement. On rough ground, let the
+		# strongest wheel excursion select where the body kicks.
+		if shock>.23 or t>_next_shock+.76:
+			var side := signf(hub.x+hub.z-hub.y-hub.w)
+			if side==0.: side = -signf(me.steer)
+			var amount := (.046+.193*shock)*(.54+.46*roll)*(1.-.26*_wet)
+			_flex(me.idx,amount*(1.11 if _view==2 else 1.),side)
+			_next_shock = t+_rng.randf_range(.32,.88)*(1.23-.39*shock)
+	if not board and s>_next_grain:
+		if _surface>.41 or _approach>.2:
+			var dirt := "loam" if _wet>.16 or (_surface>.6 and _rng.randf()<.57) else "stones"
+			_play(dirt,(.059+.062*_roughness+.089*_approach+.074*_skid)*roll,
+				_rng.randf_range(.71,1.37),signf(me.u) if _approach>.2 else _rng.randf_range(-1.,1.))
+			_next_grain = s+_rng.randf_range(8.1,24.4)
+		else:
+			_play("seam",(.084+.059*roll)*roll,_rng.randf_range(.87,1.22))
+			_next_grain = s+_rng.randf_range(39.,117.)
+
+func _roadside(me: Dictionary,s: float) -> void:
+	if me.v<11. or me.air: return
+	if _approach>.13 and s>=_next_brush:
+		_play("leaves" if _trees>.53 else "brush",.079+.224*_approach,
+			_rng.randf_range(.78,1.37),signf(me.u))
+		_next_brush = s+_rng.randf_range(8.,21.)
+	if s<_next_tree: return
+	var side := (1. if _rng.randf()>.5 else -1.)
+	if absf(me.u)>1.25 and _rng.randf()<.79: side = signf(me.u)
+	var velocity := smoothstep(12.,47.,me.v)
+	var near := smoothstep(-2.5,3.8,side*me.u)
+	var level := (.036+.12*velocity)*(.43+.63*near)
+	if _trees>.39:
+		var kind := "trunk" if _rng.randf()<.64 else "branch"
+		_play(kind,level*(1.15 if _view==2 else 1.),_rng.randf_range(.77,1.34),side)
+		_next_tree = s+_rng.randf_range(11.,34.)
+	else:
+		_play("brush",level*(.66+.39*_tunnel),_rng.randf_range(.73,1.21),side)
+		_next_tree = s+_rng.randf_range(31.,74.)*(1.-.56*_tunnel)
+
+func motion(game,delta: float,camera_mode:=0) -> void:
+	if muted or beds.is_empty(): return
+	var me: Dictionary = game.me
+	var t: float = game.time
+	var s: float = me.s
+	var dt := clampf(delta,.001,.16)
+	_view = clampi(camera_mode,0,3)
+	_draft = clampf(me.slip,0.,1.)
+	if _last_driver!=me.idx or t<_last_time: _begin(me,t)
+	_last_time = t
+	# These transitions match surface.gdshader and the two tunnel portals.
+	_surface = 1. if game.forest else smoothstep(472.,512.,s)*(1.-smoothstep(1148.,1196.,s))
+	_trees = 1. if game.forest else smoothstep(394.,506.,s)*(1.-smoothstep(1120.,1237.,s))
+	_cave_target = smoothstep(Track.GATE-5.,Track.GATE+11.,s)*(1.-smoothstep(Track.END-11.,Track.END+5.,s)) if me.alt else 0.
+	if (_cave_target>.39)!=(_tunnel>.39) and t>_next_portal and me.v>15.:
+		_play("portal",.276,.88 if _cave_target>_tunnel else 1.16)
+		_next_portal = t+1.2
+	_tunnel = _cave_target
+	_watercourses(s,me.u,game.forest,me.v)
+	_ground = 0. if me.air else 1.
+	_throttle = clampf(me.drive.throttle,0.,1.)
+	_acceleration = clampf(me.drive.accel,-1.,1.)
+	_resist = clampf(me.drive.brake,0.,1.)
+	if _charging and not me.nitro and t>_next_vent and me.v>12.:
+		_play("vent",.223,_rng.randf_range(.84,1.13))
+		_next_vent = t+.83
+	_charging = me.nitro
+	_duck*=exp(-dt*5.1)
+	_recovery*=exp(-dt*6.2)
+	# The crest removes road load and most wind. Aim the returning air rush
+	# at the real landing, using velocity relative to the falling grade.
+	_falling = 0.
+	if me.air:
+		var descent: float = me.v*sin(game.track.pitch(s,me.alt))-me.vy
+		_falling = smoothstep(1.,9.,descent)*(1.-smoothstep(.16,2.9,me.height))
+	_airborne = lerpf(_airborne,(1.-_ground)*(1.-.69*_falling),1.-exp(-dt*15.))
+	_collar = lerpf(_collar,1. if _view==2 else 0.,1.-exp(-dt*9.))
+	_air_side = clampf((-me.steer*.21-me.vu*.015)*(1.+.29*_collar),-.41,.41)
+	_gust = 1.+.092*sin(.067*s+.71*sin(.079*s))+.054*sin(.173*s+.8*me.u)+.086*absf(me.steer)
+	var limit: float = 3.25 if me.alt else game.track.half_width(s)-.84
+	var margin: float = limit-absf(me.u)
+	_approach = (1.-smoothstep(.05,1.44,margin))*smoothstep(14.,36.,me.v)*_ground
+	_contact(me,dt,t,s)
+	_roadside(me,s)
+	_opponents(game,me)
+	_pan_target[me.idx] = 0.
+	var shake: float = 1.+.46*_recovery+.28*me.rumble+.16*_roughness+.12*_skid
+	var body: float = BODY_GAIN[me.idx]*CHASSIS_MIX[_view]*smoothstep(.01,6.,me.v)*(.56+.57*minf(1.,me.v/38.))*shake
+	var wheel: float = clampf(.47+me.v*.0178+me.drive.boost*.028,.49,1.51)
+	_bed(CAR+int(me.idx),body*(.105+.895*_ground),wheel)
+
+func drive(speed: float,steer: float,nitro: bool,forest: bool,dt: float) -> void:
+	if dt>=.5 and speed<=0.:
+		_idle()
+		return
+	if muted or beds.is_empty(): return
+	if _last_driver<0:
+		_surface = 1. if forest else 0.
+		_trees = _surface
+	var v := clampf(speed/47.,0.,1.14)
+	var active := smoothstep(.2,7.,speed)
+	var burst := 1. if nitro else 0.
+	var charge := maxf(0.,_acceleration)
+	var wet := maxf(_wet,_water_tail*.62)
+	var contact: float = active*_ground*CONTACT_MIX[_view]
+	var base := contact*(.081+.227*v)*(1.-wet*.42)*(1.+.18*_roughness+.24*_recovery)
+	var hard := .0 if _board else sqrt(1.-_surface)
+	var dirt := .0 if _board else sqrt(_surface)
+	var scuff := clampf(_skid+.198*smoothstep(.51,.94,steer)*v,0.,1.)
+	var rolling := clampf(.34+.92*v,.43,1.46)
+	_breeze((.115-.064*v+.031*_airborne)*(1.-_tunnel))
+	_bed(ROAD,base*hard,rolling)
+	_bed(MUD,base*dirt*(.957+.405*scuff),.43+.816*v)
+	_bed(WOOD,base*1.36 if _board else 0.,clampf(speed/34.,.44,1.56))
+	_bed(WATER,contact*wet*(.133+.157*v),.714+.49*v)
+	_bed(SLIDE,scuff*contact*(.17+.23*v)*(1.-.79*_surface),.75+.31*v+.11*scuff)
+	var driven := clampf(_throttle*.68+.71*charge+.38*burst,0.,1.)
+	var spin: float = WHEEL_RATE[maxi(0,_last_driver)]*clampf(.26+.93*v,.43,1.38)
+	_bed(LOAD,active*(.034+.235*driven+.05*_recovery)*(.13+.87*_ground),spin*(1.+.083*charge))
+	_bed(COAST,active*(.068+.099*v)*(1.-.81*driven)*(1.-.57*_resist)*_ground,spin*.96)
+	var exposure := active*(1.-.713*_airborne)*_gust
+	var flow: float = WIND_MIX[_view]*exposure*(.023+.298*v*v+.055*burst+.103*_falling)
+	var wake: float = BUFFET_MIX[_view]*exposure*(.225*v*v+.085*_approach+.068*_draft+.077*charge+.091*_falling)
+	_bed(WIND,flow*(1.-.47*_draft)*(1.-.57*_tunnel),.66+.55*v+.031*charge)
+	_bed(PRESSURE,wake*(1.-.32*_tunnel),.74+.36*v)
+	_bed(COLLAR,_collar*exposure*(.031+.107*v+.089*_approach),.63+.58*v)
+	_bed(BOOST,burst*active*(.153+.082*charge)*(1.-.69*_airborne),.64+.67*v+.09*charge)
+
+func score_bus() -> StringName:
+	return _master if not _master.is_empty() else &"Master"
+
+func audition(channel:int,driver:int,forest:bool) -> void:
+	if muted or _audition==null: return
+	if channel==levels.MUSIC:
+		end_audition()
+		return
+	var clip:String=["",LOOPS[CAR+driver],"gravel" if forest else "tarmac","wind","grove" if forest else "alpine","go"][channel]
+	if _audition_channel!=channel or not _audition.playing:
+		_audition.stop()
+		_audition.stream=Bank.LOOPS[clip] if Bank.LOOPS.has(clip) else Bank.CUES[clip]
+		_audition.volume_db=-80.
+		_audition.play()
+		_audition_channel=channel
+	var base:float=[0.,.42,.395,.32,.397,.38][channel]
+	_audition_peak=base*levels.gain[channel]
+	_audition_time=.92
+
+func end_audition() -> void:
+	_audition_time=.0
+	_audition_channel=-1
+	if _audition:_audition.stop()
+
+func _process(delta: float) -> void:
+	if muted or beds.is_empty(): return
+	if _audition_time>0.:
+		_audition_time=maxf(.0,_audition_time-delta)
+		_audition.volume_linear=_audition_peak*smoothstep(.0,.18,_audition_time)
+		if _audition_time<=.0:end_audition()
+	var dt := minf(delta,.1)
+	for i in range(_fading.size()-1,-1,-1):
+		var voice := _fading[i]
+		voice.volume_db = maxf(-80.,voice.volume_db-dt*312.)
+		if not voice.playing or voice.volume_db<=-68.:
+			voice.stop()
+			_fading.remove_at(i)
+	var blend := 1.-exp(-dt*12.)
+	var slow := 1.-exp(-dt*3.)
+	var fast := 1.-exp(-dt*24.)
+	_cave = lerpf(_cave,_cave_target,blend)
+	var cutoff := lerpf(16400.,9780.,_collar)*(1.-.39*_airborne)
+	_tone.cutoff_hz = lerpf(cutoff,minf(cutoff,6130.),_cave)
+	_water_pan.pan = lerpf(_water_pan.pan,_pan_spray,fast)
+	_reverb.wet = .034+.051*_trees+.468*_cave
+	_reverb.dry = 1.-.192*_cave
+	_echo.tap1_level_db = linear_to_db(.008+.032*_trees+.273*_cave)
+	_echo.tap2_level_db = linear_to_db(.005+.018*_trees+.182*_cave)
+	_air_pan.pan = lerpf(_air_pan.pan,_air_side,blend)
+	for i in _pans.size():
+		_pans[i].pan = lerpf(_pans[i].pan,_pan_target[i],blend)
+	for i in beds.size():
+		var target:float = _target[i]*levels.gain[levels.GROUPS[i]]*(1.-.64*_duck)
+		if _gains[i]==0. and target<.00016: continue
+		var k := slow if i<=FOREST else fast if i>=ROAD and i<=COAST else blend
+		_gains[i] = lerpf(_gains[i],target,k)
+		var player := beds[i]
+		if _gains[i]<.00016 and target<.00016:
+			_gains[i] = 0.
+			player.stop()
+			continue
+		var was_playing := player.playing
+		if was_playing and is_equal_approx(player.volume_linear,target) and is_equal_approx(player.pitch_scale,_rate[i]): continue
+		player.pitch_scale = lerpf(player.pitch_scale,_rate[i],blend) if was_playing else _rate[i]
+		player.volume_linear = _gains[i]
+		if not was_playing:
+			# A reloaded patch or clutch should not always expose the same grain.
+			var offset := _rng.randf()*player.stream.get_length()*.96 if i>=ROAD else .0
+			player.play(offset)
+
+func _notification(what: int) -> void:
+	# Notify CoreAudio while this frame can still drain playback stops.
+	# An external host may choose to handle or cancel its own close request.
+	if what==NOTIFICATION_WM_CLOSE_REQUEST and is_inside_tree() and get_tree().auto_accept_quit:
+		toggle(true)
+
+func _exit_tree() -> void:
+	end_audition()
+	for player in beds+voices:
+		if is_instance_valid(player):
+			player.stop()
+			player.stream = null
+	for i in range(_buses.size()-1,-1,-1):
+		var index := AudioServer.get_bus_index(_buses[i])
+		if index>0: AudioServer.remove_bus(index)
+	_buses.clear()

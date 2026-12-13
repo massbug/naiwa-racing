@@ -1,0 +1,3 @@
+numpy==2.4.6
+meshoptimizer==0.2.30a0
+embreex==4.4.0.post1

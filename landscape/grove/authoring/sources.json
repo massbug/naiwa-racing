@@ -1,0 +1,373 @@
+{
+  "license": "CC0-1.0",
+  "terms": "https://polyhaven.com/license",
+  "assets": {
+    "fern_02": {
+      "name": "Fern 02",
+      "authors": {
+        "Rob Tuytel": "scanning",
+        "Rico Cilliers": "modeling"
+      },
+      "source": "https://polyhaven.com/a/fern_02",
+      "usage": "沿原始叶片 UV 重建不同精度的蕨叶曲面，保留叶脉、缺口与透光轮廓",
+      "files": {
+        "gltf": {
+          "1k": {
+            "gltf": {
+              "include": {
+                "fern_02.bin": {
+                  "size": 176176,
+                  "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/fern_02/fern_02.bin",
+                  "md5": "c061e9255f7d36ae9ce0e92ef3e100b2"
+                }
+              },
+              "size": 6899,
+              "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/fern_02/fern_02_1k.gltf",
+              "md5": "cf276874d37bfb73c299504a6b355b77"
+            }
+          }
+        },
+        "Alpha": {
+          "2k": {
+            "png": {
+              "size": 230089,
+              "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/2k/fern_02/fern_02_alpha_2k.png",
+              "md5": "ff18f7e8e869c58eac8f9c7d7c519f4a"
+            }
+          }
+        },
+        "Diffuse": {
+          "2k": {
+            "jpg": {
+              "size": 993703,
+              "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/fern_02/fern_02_diff_2k.jpg",
+              "md5": "ba8bbb9dc9ff55bdc081565cd926d776"
+            }
+          }
+        }
+      }
+    },
+    "rock_moss_set_02": {
+      "name": "Rock Moss Set 02",
+      "authors": {
+        "Kless Gyzen": "All"
+      },
+      "source": "https://polyhaven.com/a/rock_moss_set_02",
+      "usage": "选取五块岩体，重建多档网格，提取反照率、法线与接触遮蔽",
+      "files": {
+        "gltf": {
+          "1k": {
+            "gltf": {
+              "include": {
+                "rock_moss_set_02.bin": {
+                  "size": 1316572,
+                  "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/rock_moss_set_02/rock_moss_set_02.bin",
+                  "md5": "a63878339f14feceab7347cc28110eaa"
+                }
+              },
+              "size": 11608,
+              "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/rock_moss_set_02/rock_moss_set_02_1k.gltf",
+              "md5": "257569e8c064d0cf198ff866446a5f96"
+            }
+          }
+        },
+        "Diffuse": {
+          "2k": {
+            "jpg": {
+              "size": 750955,
+              "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/rock_moss_set_02/rock_moss_set_02_diff_2k.jpg",
+              "md5": "338ebc76d5472e04b93c603dccc10bdc"
+            }
+          }
+        },
+        "nor_gl": {
+          "2k": {
+            "jpg": {
+              "size": 1000512,
+              "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/rock_moss_set_02/rock_moss_set_02_nor_gl_2k.jpg",
+              "md5": "18014eba605072a91ac27b2ba0ebc77a"
+            }
+          }
+        },
+        "arm": {
+          "2k": {
+            "jpg": {
+              "size": 546361,
+              "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/rock_moss_set_02/rock_moss_set_02_arm_2k.jpg",
+              "md5": "e93aabed2e5a79b0b2a274d41fa43892"
+            }
+          }
+        }
+      }
+    },
+    "tree_stump_01": {
+      "name": "Tree Stump 01",
+      "authors": {
+        "Rob Tuytel": "All"
+      },
+      "source": "https://polyhaven.com/a/tree_stump_01",
+      "usage": "树桩多级减面、遮蔽与湿度渐变",
+      "files": {
+        "gltf": {
+          "1k": {
+            "gltf": {
+              "include": {
+                "tree_stump_01.bin": {
+                  "size": 965380,
+                  "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/tree_stump_01/tree_stump_01.bin",
+                  "md5": "acb292727949126b92e58217fd50fca9"
+                }
+              },
+              "size": 2793,
+              "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/tree_stump_01/tree_stump_01_1k.gltf",
+              "md5": "fedfc620634a8dbaf6345413b13abe1a"
+            }
+          }
+        },
+        "Diffuse": {
+          "2k": {
+            "jpg": {
+              "size": 3189746,
+              "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/tree_stump_01/tree_stump_01_diff_2k.jpg",
+              "md5": "5e061f6985b34f3c36824e63473ed1c9"
+            }
+          }
+        },
+        "nor_gl": {
+          "2k": {
+            "jpg": {
+              "size": 4415649,
+              "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/tree_stump_01/tree_stump_01_nor_gl_2k.jpg",
+              "md5": "78c30fd8b3b070596e92e7969c78eaa7"
+            }
+          }
+        },
+        "arm": {
+          "2k": {
+            "jpg": {
+              "size": 2801595,
+              "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/tree_stump_01/tree_stump_01_arm_2k.jpg",
+              "md5": "07f544eae11d9a255bef25e82510a91f"
+            }
+          }
+        }
+      }
+    },
+    "dry_branches_medium_01": {
+      "name": "Dry Branches Medium 01",
+      "authors": {
+        "Rico Cilliers": "All"
+      },
+      "source": "https://polyhaven.com/a/dry_branches_medium_01",
+      "usage": "落枝多级减面，依实际坡面拟合接地点",
+      "files": {
+        "gltf": {
+          "1k": {
+            "gltf": {
+              "include": {
+                "dry_branches_medium_01.bin": {
+                  "size": 465172,
+                  "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/dry_branches_medium_01/dry_branches_medium_01.bin",
+                  "md5": "10de852c8bf38e3f3ca5fb1d6c8de9d0"
+                }
+              },
+              "size": 5844,
+              "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/dry_branches_medium_01/dry_branches_medium_01_1k.gltf",
+              "md5": "bd6d60dff97c59a80d770f94f23b566b"
+            }
+          }
+        },
+        "Diffuse": {
+          "1k": {
+            "jpg": {
+              "size": 778799,
+              "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/dry_branches_medium_01/dry_branches_medium_01_diff_1k.jpg",
+              "md5": "2b01d9d1613c88496250f64828566f7c"
+            }
+          }
+        },
+        "nor_gl": {
+          "1k": {
+            "jpg": {
+              "size": 1170647,
+              "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/dry_branches_medium_01/dry_branches_medium_01_nor_gl_1k.jpg",
+              "md5": "d374fbbd8c4829310104cce0de7cd826"
+            }
+          }
+        }
+      }
+    },
+    "celandine_01": {
+      "name": "Celandine 01",
+      "authors": {
+        "Rob Tuytel": "Photography",
+        "Rico Cilliers": "modeling"
+      },
+      "source": "https://polyhaven.com/a/celandine_01",
+      "usage": "林下黄色花簇与叶片，保留真实透光轮廓",
+      "files": {
+        "gltf": {
+          "1k": {
+            "gltf": {
+              "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/celandine_01/celandine_01_1k.gltf",
+              "md5": "b043292dd6b94b83129f49ad7e775cd4",
+              "size": 8770,
+              "include": {
+                "celandine_01.bin": {
+                  "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/celandine_01/celandine_01.bin",
+                  "md5": "ee7bd43b52b65b9e2aaa0ae8cf6e8042",
+                  "size": 325768
+                }
+              }
+            }
+          }
+        },
+        "Alpha": {
+          "1k": {
+            "png": {
+              "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/1k/celandine_01/celandine_01_alpha_1k.png",
+              "md5": "10d4b81cbe197d7cd553322de65782d2",
+              "size": 296498
+            }
+          }
+        },
+        "Diffuse": {
+          "1k": {
+            "jpg": {
+              "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/celandine_01/celandine_01_diff_1k.jpg",
+              "md5": "d064076be42627d3e41e25af39131ae9",
+              "size": 398468
+            }
+          }
+        }
+      }
+    },
+    "pine_tree_01": {
+      "name": "Pine Tree 01",
+      "authors": {
+        "Rob Tuytel": "photography",
+        "Rico Cilliers": "modeling"
+      },
+      "source": "https://polyhaven.com/a/pine_tree_01",
+      "usage": "针叶树皮底色与法线",
+      "files": {
+        "bark_diff": {
+          "2k": {
+            "jpg": {
+              "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/pine_tree_01/pine_tree_01_bark_diff_2k.jpg",
+              "md5": "f420cb9ca2e845cd988f3bcf03c41a85",
+              "size": 2700448
+            }
+          }
+        },
+        "bark_nor_gl": {
+          "2k": {
+            "jpg": {
+              "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/pine_tree_01/pine_tree_01_bark_nor_gl_2k.jpg",
+              "md5": "da6eb7bc3c4eafea4e8ed696f7891a73",
+              "size": 3373886
+            }
+          }
+        }
+      }
+    },
+    "fir_tree_01": {
+      "name": "Fir Tree 01",
+      "authors": {
+        "Rob Tuytel": "photography",
+        "Rico Cilliers": "modeling"
+      },
+      "source": "https://polyhaven.com/a/fir_tree_01",
+      "usage": "针叶小枝底色与轮廓，用于重组不同方向的枝条和下垂针簇",
+      "files": {
+        "twig_diff": {
+          "2k": {
+            "jpg": {
+              "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/fir_tree_01/fir_tree_01_twig_diff_2k.jpg",
+              "md5": "6d023f52dab632b031a2ab8e5a27541f",
+              "size": 1141996
+            }
+          }
+        },
+        "twig_alpha": {
+          "2k": {
+            "png": {
+              "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/2k/fir_tree_01/fir_tree_01_twig_alpha_2k.png",
+              "md5": "1d93929d869e5539ec245ae3eddb7243",
+              "size": 996187
+            }
+          }
+        }
+      }
+    },
+    "tree_small_02": {
+      "name": "Tree Small 02",
+      "authors": {
+        "Rico Cilliers": "All"
+      },
+      "source": "https://polyhaven.com/a/tree_small_02",
+      "usage": "原始叶片底色与轮廓，重新组合为枝冠、灌丛与地表落叶",
+      "files": {
+        "leaves_diff": {
+          "2k": {
+            "jpg": {
+              "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/tree_small_02/tree_small_02_leaves_diff_2k.jpg",
+              "md5": "021ddc0cf1d94b99716a106cede576c7",
+              "size": 961870
+            }
+          }
+        },
+        "leaves_alpha": {
+          "2k": {
+            "png": {
+              "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/2k/tree_small_02/tree_small_02_leaves_alpha_2k.png",
+              "md5": "4d94de8e4677e92ce6d812871f9cf541",
+              "size": 636661
+            }
+          }
+        }
+      }
+    },
+    "mossy_rock": {
+      "name": "Mossy Rock",
+      "authors": {
+        "Rob Tuytel": "All"
+      },
+      "source": "https://polyhaven.com/a/mossy_rock",
+      "usage": "潮湿树皮、根系与苔岩上的附生植被底色与微表面法线",
+      "files": {
+        "Diffuse": {
+          "1k": {
+            "jpg": {
+              "size": 1124438,
+              "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/mossy_rock/mossy_rock_diff_1k.jpg",
+              "md5": "a57fbbf55269eb64f8d40708fe3af26c"
+            }
+          }
+        },
+        "nor_gl": {
+          "1k": {
+            "jpg": {
+              "size": 995727,
+              "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/mossy_rock/mossy_rock_nor_gl_1k.jpg",
+              "md5": "59370f9b3d068271c2bccfb414dc325b"
+            }
+          }
+        }
+      }
+    },
+    "bark_brown_02": {
+      "name": "Bark Brown 02",
+      "authors": {
+        "Rob Tuytel": "All"
+      },
+      "source": "https://polyhaven.com/a/bark_brown_02",
+      "usage": "沿用原工程 landscape/textures/bark.jpg 与 grooves.jpg 的阔叶树皮材质",
+      "files": {},
+      "project_files": [
+        "landscape/textures/bark.jpg",
+        "landscape/textures/grooves.jpg"
+      ]
+    }
+  }
+}

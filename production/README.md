@@ -1,0 +1,190 @@
+# 制作与核验手册
+
+游戏直接读取工程中已经生成的资源。本目录由 `.gdignore` 隔离，运行游戏无需开发工具。修改路线、材质、角色或镜头后，可以用下面的流程检查结果。除特别说明外，在 Godot 工程根目录执行。这里的示例使用 macOS 和 zsh。
+
+```sh
+export GODOT=/Applications/Godot.app/Contents/MacOS/Godot
+export ROOT="$PWD"
+export WORK=$(mktemp -d "$HOME/naiwa-work.XXXXXXXX")
+"$GODOT" --headless --path . --import
+```
+
+地形、拍摄和后期工具在本机使用 Python 3.9.6、NumPy 2.0.2、SciPy 1.13.1、OpenCV 4.13、Pillow 11.3、fontTools 4.60.2。视频需要 ffmpeg、ffprobe 和 libx264。C++ 工具需要支持 C++17 的编译器。植被和 Blender 工具各自有独立的 Python 环境。拍摄工具默认将窗口放在 3500,4100，用 `POS=40,40` 可以改变位置。
+
+## 回归
+
+```sh
+"$GODOT" --headless --path . --script res://race/check.gd
+"$GODOT" --headless --path . --script "$ROOT/production/tools/suspension_check.gd"
+production/tools/input_test
+```
+
+第一项验证车手、赛制、赛道、动作和事件。第二项独立投影四个轮位，分别报告公路、林道和隧道的接触高度差。它测量约定轮位到目标表面的垂直残差，跳台后沿和路缘外的样本另行处理。
+
+第三项启动完整载入页，用 Godot 窗口内的输入事件操作菜单和比赛，验证四种视角、暂停、回望、三档画质、静音、重载和返回选车。测试使用临时用户目录。为缩短首次编译，默认只复制已有的本游戏 Metal 着色器缓存，不读取玩家的纪录。设置 `NAIWA_INPUT_CACHE=''` 可以跳过复制。不要把编辑器的这份缓存放进导出的应用。
+
+## 角色与载具
+
+[仓库内](blender/工坊导出工具/README.md) 及交付目录「建模」下的 Blender 工坊自带贴图、动作、驾驶舱和分离件。导出说明见「工坊导出工具/README.md」。在 Blender 修改后先独立导出，再执行以下比较。BUILD 是包含 manifest.json 和 vehicles 的输出目录。
+
+```sh
+"$GODOT" --headless --path . --script "$ROOT/production/tools/scene_audit.gd" -- "$BUILD"
+```
+
+工具把工程内和重建后的 15 份 .scn 解成节点和网格。payload.json 核对节点层级、变换、网格数组、表情、静止骨架、蒙皮绑定和着色器路径。外部贴图用导出清单的 SHA-256 另验。Godot 保存临时资源时会写入资源标识，所以 .scn 的文件校验值允许不同。这个比较用于重建同一版本，艺术家主动改动的节点也会列入差异。
+
+## 地形与路面
+
+已有两条 2.4 km 路线和已导入的源贴图。以下制作命令会重写派生数据，适合在工作副本中运行。先将交付目录「工程/地貌与路面制作素材.zip」中的 assets 解压到工作目录，也可在空目录运行 `python3 production/tools/sources.py "$WORK/assets" --fetch`。下载只针对清单中缺少的原始文件，现有不同版本不会被覆盖。来源与署名见 [Materials.txt](../licenses/Materials.txt)。
+
+```sh
+export NAIWA_SCANS="$WORK/assets"
+export TABLES="$NAIWA_SCANS"
+python3 production/tools/sources.py "$NAIWA_SCANS"
+"$GODOT" --headless --path . --script "$ROOT/production/tools/route_table.gd"
+python3 production/tools/survey.py
+```
+
+- route_table.gd 采样解析路线，生成 alps.f32 和 pine.f32。survey.py 复核两档山体的接缝和公路净空。
+- massif.py 使用两个高程块、山谷形变、侵蚀、积雪、地形自遮蔽和可见性采样生成分块山体。treeline.py 根据各自 LOD 的三角面投放远处树群。更换高程输入时请在新的工作目录执行，避免误用已有的 swiss.f32。
+- 烘焙路面时先生成粗糙度、法线和高度通道，再生成维修区、林地湿度和接触数据。furnish、timing、waters、verges、benches 和 camp 分别处理路侧工程、计时设施、水体、路肩、山坡与终点。它们依赖当前 .rte 原始路网，不能单独从中心线推导一条全新的赛道。
+- route_pack.py 只负责从旧路线包中剔除已经替换的树木和草，不更改保留的网格。原始坡道位置、跳台和比赛规则仍在 [track.gd](../race/track.gd) 中。
+- 资产生成顺序如下。若修改了树木的几何与种植，请先运行[植被重建工具](../landscape/grove/authoring/README.md)，再重新执行 benches 和 camp。字体、图标、头像和音频见[界面制作说明](../ui/authoring/README.md)。
+
+```sh
+(cd "$NAIWA_SCANS" && python3 "$ROOT/production/tools/massif.py" && python3 "$ROOT/production/tools/treeline.py")
+python3 production/tools/survey.py
+python3 production/tools/bake_surfaces.py
+python3 production/tools/import_textures.py
+for task in furnish timing_graphics timing waters verges benches camp
+do
+  python3 "production/tools/$task.py"
+done
+python3 production/tools/billow.py
+"$GODOT" --headless --path . --import
+```
+
+隧道反射使用场景内六个 90° 视角。为保留灯具高光，将线性曝光缩小到 1/8，重投影时恢复。天空的高云条带使用工程中的 cumulus.jpg。需要重算时，在单独的工作目录将 clouds.cpp 编译为 C++17 可执行程序，以参数 7680 运行，再把生成的 skyc7680.raw 传给 recover_clouds.py。
+
+```sh
+export BAKE_CUBE="$WORK/cube"
+"$GODOT" --path . --resolution 512x512 --position 3500,4100 --audio-driver Dummy --disable-vsync --fixed-fps 30 --script "$ROOT/production/tools/bake_gallery.gd"
+python3 production/tools/bake_gallery.py "$BAKE_CUBE"
+"$GODOT" --headless --path . --import
+```
+
+## 同机位对照
+
+```sh
+production/cinema/shoot locked "$WORK/locked"
+python3 production/tools/locked_report.py "$WORK/locked"
+"$GODOT" --headless --path . --script "$ROOT/production/tools/lens_audit.gd" -- "$WORK/locked"
+```
+
+baseline.bin 记录旧版机位、视角和近裁剪面。baseline.json 是对应的原始采样。compare.gd 让画面在每个机位稳定 12 帧，关闭瞬时速度模糊，再保存 1920 × 1080 PNG。只看少数机位可将 `'grid,boat,pass,grove,turn,peak,splinters,charred,mouse-out'` 作为第三个参数。使用 compare 模式可以生成新的、未锁机位的基线。不要把这些静置的对照帧当成连续驾驶录像。演示里新增的奶鼠恢复段改变了后续两处镜头的全片时钟，验收脚本核对局部时间和车辆状态。
+
+## 游戏录像和宣传片
+
+拍摄目录必须在工程外且尚未创建。正式拍摄时只运行一个 Godot 录制进程。脚本不会写入玩家的纪录。比赛使用固定种子 1617。pilot.gd 只提供方向、加速、氮气、技能等输入，以及预定的视角切换。车速、碰撞、排名和冲线均由原游戏计算。
+
+```sh
+export M="$WORK/movie"
+RES=1920x1080 production/cinema/shoot live "$M/rush-snow" regatta
+python3 production/cinema/encode.py "$M/rush-snow" "$WORK/snow.mp4" --preset slow --crf 14
+```
+
+将 regatta 换成 descent 可录雾林第一人称，switchback 为奶蛋四视角隧道。live 使用高画质、垂直同步与真实时间。示例指定 1920 × 1080 窗口，未设置 RES 时默认为 1440 × 810。录制器异步读回画面并读取游戏音频总线混音。1080p 下每趟预留 34 GiB 临时空间，810p 下预留 20 GiB。clock.csv 记录实际帧间隔。编码后核对每帧时间戳，录制过程有丢帧时会中止。机器负载和帧时间会影响操控采样和结果。
+
+保留原始 PAM 和 clock.wav 直至编码验证完毕。按照 [collect.py](delivery/collect.py) 中的 01–03 文件名把三个 MP4 放入工作目录的 release/影片，对应的录制目录分别为 movie/rush-snow、movie/rush-forest 和 movie/rush-gate。运行以下命令。check_film 会用实际输出分辨率比较选定的原始帧，check_live 会将全部 MP4 帧与对应的 1080p PAM 分别按面积降采样到 320 × 180 比较，另对左右声道做零延迟比较。
+
+```sh
+python3 production/delivery/collect.py "$WORK" live
+python3 production/delivery/check_film.py "$WORK" 1 2 3
+python3 production/delivery/check_live.py "$WORK" 1 2 3
+```
+
+以下流程以固定步长从引擎输出极致档画面，包含比赛、演示、指定退赛和三组宣传摄影。每个动态镜头使用连续原始帧。成片中的 60p 只表示输出速率。宣传素材的摄影和摆车在 director.gd 中单独完成。操作指南中的 V 键只播放 reel.gd 的游戏内演示。
+
+```sh
+for take in regatta descent switchback
+do
+  production/cinema/shoot race "$M/full-$take" "$take"
+done
+SNAP_STRIDE=70 SNAP_MARKS=48,208,318,348,409,437,461,489,544,586,733,860,944,1192,1252,1309,1328,1354,1376,1488,1612 production/cinema/shoot race "$M/full-reel" reel
+production/cinema/shoot incident "$M/incident"
+production/cinema/shoot film "$M/set1" 'peaks,oak,rim,eye,flag,soy,oval,skiff,tin,cart'
+production/cinema/shoot film "$M/set2" 'spring,waterwall,creek,slip,gale,marshal,brake,meadow,needles,ford,rain'
+production/cinema/shoot film "$M/set3" 'banner,home,spark,gorge'
+for take in full-regatta full-descent full-switchback full-reel incident
+do
+  python3 production/cinema/encode.py "$M/$take" "$WORK/$take.mp4" --preset medium --crf 14
+done
+mkdir -p "$M/score"
+(cd "$M/score" && python3 "$ROOT/production/cinema/score.py")
+python3 production/cinema/cut.py "$M" --board
+python3 production/cinema/cut.py "$M" "$WORK/下山见.mp4" --remix
+```
+
+check_capture.py 检查 AVI 数据包、活动镜头是否有重复帧、音频采样长度以及与引擎截图的差异。出现失败时保留日志并重拍该段。edit.py 定义 38 个剪辑点，type_rally.py 排版字卡，mix.py 将游戏内立体声与本项目的重新编曲混合。delivery 中的程序用于本次归档。实时录像按里程、视角与腾空状态选择时间最接近的画面，时码由 clock.csv 决定。固定步长录像的取样编号对应交付的具体镜头，调整后应根据 frame.csv 更新 collect.py 中的取样清单。画廊直接在本地浏览器打开，不需要服务器或网络。
+
+## 导出与独立性能测试
+
+```sh
+production/tools/mac_build "$WORK/奶团飞车.app"
+production/tools/metrics "$WORK/default" "$WORK/奶团飞车.app"
+NAIWA_HOME="$WORK/default/profile" RES=1920x1080 production/tools/metrics "$WORK/large" "$WORK/奶团飞车.app"
+```
+
+测试程序在独立用户目录中启动实际应用。默认启用 CoreAudio 和垂直同步，降低测试进程的最终输出音量，保留整个混音图。不会采集麦克风或桌面。默认比较两条路线的三档五人赛，使用相同车手和驾驶策略，CSV 写盘在每趟结束后。测试程序会向游戏提供模拟方向量，与录像脚本的离散按键有区别。采样基于真实时钟，计时起点是倒计时结束，终点是冲线。可以用下面的命令缩小范围。
+
+```sh
+NAIWA_RUNS='[{"name":"high-grove","driver":4,"level":1,"trail":true}]' production/tools/metrics "$WORK/forest" "$WORK/奶团飞车.app"
+python3 production/tools/frame_report.py "$WORK/forest" --save --details
+```
+
+### 植被更新与帧时间
+
+植被分区长度 24 米，每前进 4 米跨过一组 LOD 判断边界。Godot 4.7.2 的 [RD MeshStorage](https://github.com/godotengine/godot/blob/4.7.2-stable/servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp#L1666-L1757) 在更换网格时可读取整个实例缓冲区。grove.gd 与 benches.gd 先对刚分配的空 MultiMesh 访问一次变换，再批量写入数据，借助当前引擎的 CPU 实例缓存计算包围盒。要复核此行为，请把相邻记录中 round(s / 4) 变化的样本与其余样本分开比较。当前实现依赖此版本的引擎细节，更换引擎后需要重测。交付目录的「核验/缓存复核」附有同样画质与里程下的样段数据、补丁和复算脚本。
+
+### M3 的可选预编译
+
+默认 mac_build 使用官方通用模板，关闭 Godot 内建的 shader_baker。本机验证中，4.7.2 的内建预烘焙曾产生不含有效阶段的着色器容器。项目将验证和缓存装配放在 [metal_catalog.py](tools/metal_catalog.py) 中，避免修改 Godot 可执行程序。此脚本只兼容标准版 4.7.2 的未加密 PCK v4。更换引擎版本时请先测试通用版。相关记录见 [Godot issue 124539](https://github.com/godotengine/godot/issues/124539)。
+
+从没有预烘焙库的应用运行一次完整的 metrics，然后用这次测试独立生成的 shader_cache 建库。下面的编译路径需要与目标机相同的 M3、macOS 26、Metal 4、Xcode Metal 工具链和 libzstd。只在开发机上需要这些工具。
+
+```sh
+export NAIWA_CATALOG="$WORK/default/profile/Library/Application Support/Godot/app_userdata/奶团飞车/shader_cache"
+export NAIWA_METALLIB="$WORK/air"
+production/tools/mac_build "$WORK/M3/奶团飞车.app"
+codesign --verify --deep --strict --verbose=2 "$WORK/M3/奶团飞车.app"
+```
+
+脚本从实测命中的 MSL 离线编译 Apple 库，同时保留 MSL。写回前重新读取目录，逐项比较其余资源的摘要。内置库不能覆盖所有可能的渲染状态，系统仍要建立管线。不同 Mac 的实际启动时间与图形驱动缓存有关。交付目录中的性能数据只适用于注明的设备和设置。
+
+## 连续同机位画面
+
+「动态同机位」的两路画面都是独立运行的场景。它能区分路面、景物、光影与动作的变化。体验新版的镜头反应请看标准比赛入口或第 01–03 号录像。
+
+旧版请用备份的工作副本。在该副本的 override.cfg 中使 Movie Maker 输出尺寸和编码质量与新版相同。仅传入命令行窗口尺寸会导致旧版 AVI 保持 1440 × 810，即使视口截图为 1920 × 1080。下列尺寸只对电影录制生效，不改变普通窗口。
+
+```ini
+[display]
+window/size/window_width_override.movie=1920
+window/size/window_height_override.movie=1080
+
+[editor]
+movie_writer/video_quality=0.972
+```
+
+把 PREVIOUS 设为旧版工作副本的绝对目录。下列命令中的 M 沿用本手册的拍摄目录。
+
+```sh
+PROJECT="$PREVIOUS" production/cinema/shoot twin "$M/twin-a"
+BASE_LENSES="$M/twin-a/reference.bin" production/cinema/shoot twin "$M/twin-b"
+python3 production/cinema/twin.py "$M/twin-a" "$M/twin-b" "$WORK/release/影片/09-动态同机位-升级前后.mp4"
+python3 production/delivery/check_twin.py "$WORK"
+```
+
+第一遍保存每个渲染时刻的相机变换、视角、近裁剪面和驾驶状态。第二遍保持相同的输入、种子、脚本事件和固定步长，由新游戏独立计算车辆与破损。断言逐帧比较车手、位置、速度、高度、腾空、退赛、比赛时钟和结算时钟。只覆盖相机外参与镜头参数。9 段分别来自演示开场和木船、雪岭与雾林驾驶、五车受控退赛。
+
+视频每个画面上方留 96 像素标识版本，其余为左右各 1920 × 1080 的原始视域。两个画面放在同一个视频帧中，避免播放器独立缓冲引起的漂移。画廊支持拖动、逐帧、半速与片段循环。声音采用新版的游戏内混音，切点约 20 毫秒淡入淡出。核验脚本检查两路相机、时间戳、章节、音频和每段两侧各 5 帧的像素误差。

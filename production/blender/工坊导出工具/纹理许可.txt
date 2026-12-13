@@ -1,0 +1,27 @@
+奶团飞车 · 车辆与车手贴图说明
+
+游戏内的驾驶员和车辆在项目原始角色模型、赛车模型与座舱装配数据基础上重新加工。
+纹理名称是内部材质用途。材质经过校色、方向统一、细节混合及通道打包。
+以下六份 Poly Haven 纹理按 CC0 许可使用。许可见 https://polyhaven.com/license
+
+oak / oak_n
+  Wood Table Worn — Dimitrios Savva / Rico Cilliers
+  https://polyhaven.com/a/wood_table_worn
+  Rough Wood — Rob Tuytel
+  https://polyhaven.com/a/rough_wood
+  Fine Grained Wood — Rob Tuytel
+  https://polyhaven.com/a/fine_grained_wood
+
+steel / steel_n
+  Rusty Metal 02 — Rob Tuytel
+  https://polyhaven.com/a/rusty_metal_02
+
+canvas
+  Rough Linen — colormass / Rico Cilliers
+  https://polyhaven.com/a/rough_linen
+
+leather
+  Brown Leather — Rob Tuytel
+  https://polyhaven.com/a/brown_leather
+
+mist 为本项目生成的细节、泥点和流痕遮罩。pennant 和 dial 的图案及刻度由本项目重新绘制。

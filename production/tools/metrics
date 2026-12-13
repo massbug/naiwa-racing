@@ -1,0 +1,39 @@
+#!/bin/zsh
+# Each trial runs in real time with a separate blank user home by default.
+# No Movie Maker, fixed clock, screen readback or writes to the player's saves.
+set -euo pipefail
+cd "${0:A:h:h:h}"
+out=${1:?Supply the output directory, then the path of the macOS application or editor}
+where=${2:-/Applications/Godot.app}
+export NAIWA_METRICS=${out:A}
+mkdir -p "$NAIWA_METRICS"
+if [[ -f "$NAIWA_METRICS/timings.json" ]]; then
+ echo "Please use a new measurement folder." >&2
+ exit 13
+fi
+run_home=${NAIWA_HOME:-"$NAIWA_METRICS/profile"}
+mkdir -p "$run_home/Library/Application Support" "$run_home/Library/Logs"
+if [[ -z ${NAIWA_RUNS:-} ]]; then
+ export NAIWA_RUNS='[{"name":"high-road","driver":4,"level":1},{"name":"high-grove","driver":4,"level":1,"trail":true},{"name":"fast-road","driver":4,"level":2},{"name":"fast-grove","driver":4,"level":2,"trail":true},{"name":"ultra-road","driver":4,"level":0},{"name":"ultra-grove","driver":4,"level":0,"trail":true}]'
+fi
+args=("--resolution" "${RES:-1440x810}" "--position" "${POS:-3500,4100}")
+[[ ${VSYNC:-1} == 0 ]] && args+=(--disable-vsync)
+[[ ${LIVE_AUDIO:-1} == 0 ]] && args+=(--audio-driver Dummy)
+if [[ "$where" == *.app ]];then
+  name=$(plutil -extract CFBundleExecutable raw "$where/Contents/Info.plist")
+  where="$where/Contents/MacOS/$name"
+fi
+[[ -x "$where" ]]
+if [[ "${where:t}" == Godot ]]; then
+ args+=(--path "$PWD" --script res://runtime/trial.gd)
+else
+ args+=(-- --benchmark)
+fi
+HOME="$run_home" CFFIXED_USER_HOME="$run_home" /usr/bin/time -l "$where" "$args[@]" > "$NAIWA_METRICS/trace.log" 2>&1 || { tail -26 "$NAIWA_METRICS/trace.log"; exit 12; }
+test -e "$NAIWA_METRICS/timings.json"
+grep -E 'ELAPSED|COMPLETE|peak memory footprint|maximum resident set size' "$NAIWA_METRICS/trace.log" || true
+if grep -qE 'ERROR:|SCRIPT ERROR|SHADER ERROR' "$NAIWA_METRICS/trace.log";then
+ grep -m22 'ERROR' "$NAIWA_METRICS/trace.log"
+ exit 14
+fi
+python3 production/tools/frame_report.py "$NAIWA_METRICS" --save --details

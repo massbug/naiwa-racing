@@ -1,0 +1,77 @@
+#!/bin/zsh
+# Native viewport captures. The supplied run folder must be outside the project.
+set -euo pipefail
+out=${2:?Usage is shoot MODE DIRECTORY [TAKE_OR_MARKS]}
+export TAKES=${out:A}
+godot=${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}
+cd "${0:A:h:h:h}"
+if [[ "$TAKES" == "$PWD" || "$TAKES" == "$PWD"/* || -d "$TAKES" ]]; then
+  echo "Choose a new capture folder outside of $PWD" >&2
+  exit 11
+fi
+mkdir -p "$TAKES"
+base="$PWD/production"
+export LEVEL=${LEVEL:-0}
+args=(--path "${PROJECT:-$PWD}" --position "${POS:-3500,4100}")
+case "$1" in
+  live|race)
+    export RUN_ID=${3:-regatta}
+    script="$base/cinema/drive.gd"
+    export WALL_CLOCK=0
+    if [[ "$1" == live ]]; then
+       export WALL_CLOCK=1 LEVEL=1 CAPTURE_HZ=-1 CAPTURE_CODEC=pam
+       args+=(--resolution "${RES:-1440x810}")
+       echo "Allow 20 GiB at 1440x810 or 34 GiB at 1920x1080 for a complete real-time race."
+    else
+       export SNAP_STRIDE=${SNAP_STRIDE:-128}
+       [[ "$RUN_ID" == reel ]] && export CLEAN=1
+       args+=(--resolution 1920x1080 --fixed-fps 60 --write-movie "$TAKES/g.avi")
+    fi
+    report=lap.json
+    ;;
+  twin)
+    script="$base/cinema/twin.gd"
+    report=lap.json
+    args+=(--resolution 1920x1080 --fixed-fps 60 --write-movie "$TAKES/g.avi" --quit-after 4200)
+    ;;
+  incident)
+    script="$base/cinema/incident.gd"
+    report=lap.json
+    args+=(--resolution 1920x1080 --fixed-fps 60 --write-movie "$TAKES/g.avi" --quit-after 1680)
+    ;;
+  scout|film)
+    script="$base/cinema/director.gd"
+    export MARKS=${3:-}
+    args+=(--fixed-fps 60 --disable-vsync)
+    if [[ "$1" == film ]]; then
+      args+=(--resolution 1920x1080 --write-movie "$TAKES/g.avi")
+    else
+      args+=(--resolution "${RES:-1280x720}" --audio-driver Dummy)
+    fi
+    report=director.json
+    ;;
+  locked|compare|garage|retire)
+    export MARKS=${3:-}
+    args+=(--resolution "${RES:-1920x1080}" --disable-vsync --fixed-fps 30 --audio-driver Dummy)
+    case "$1" in
+      garage) script="$base/tools/hero.gd"; report="" ;;
+      retire) script="$base/tools/retirements.gd"; report="" ;;
+      *)
+         script="$base/tools/compare.gd"
+         report=shots.json
+         export CAMERAS="$TAKES/lenses.bin" LOCK_CAMERAS=0
+         if [[ "$1" == locked ]]; then
+           export CAMERAS="${BASELINE:-$base/tools/baseline.bin}" LOCK_CAMERAS=1
+         fi
+         ;;
+    esac
+    ;;
+  *) echo "Modes: live race scout film locked compare garage retire incident twin" >&2; exit 2 ;;
+esac
+"$godot" "$args[@]" --script "$script" > "$TAKES/console.log" 2>&1 || { tail -25 "$TAKES/console.log"; exit 12; }
+tail -7 "$TAKES/console.log"
+if grep -qE 'ERROR:|SCRIPT ERROR|SHADER ERROR' "$TAKES/console.log";then
+ grep -m16 'ERROR' "$TAKES/console.log"
+ exit 14
+fi
+[[ -z "$report" || -s "$TAKES/$report" ]]

@@ -1,0 +1,11 @@
+; Temporary import and validation project used by the offline Blender converter.
+config_version=5
+
+[application]
+config/name="奶团飞车 · 工坊导出检查"
+config/features=PackedStringArray("4.7","Forward Plus")
+
+[rendering]
+rendering_device/driver.macos="metal"
+renderer/rendering_method="forward_plus"
+textures/vram_compression/import_etc2_astc=true

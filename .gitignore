@@ -1,3 +1,16 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
+
+# Local Godot exports
+/dist/*
+!/dist/.gdignore
+
+# Local development files and Blender autosaves
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+*.blend[0-9]*
+*.blend@
+/export_credentials.cfg

@@ -1,0 +1,31 @@
+#!/bin/zsh
+# Portable export by default. Set NAIWA_CATALOG (and optionally NAIWA_METALLIB)
+# only when building for a tested Apple GPU and the matching OS.
+set -euo pipefail
+godot=${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}
+output=${1:-"$PWD/dist/奶团飞车.app"}
+[[ "$output" = /* ]] || output="$PWD/$output"
+[[ "$output" = *.app && -f "$PWD/rally.tscn" && -x "$godot" ]]
+mkdir -p "${output:h}"
+"$godot" --headless --path "$PWD" --import
+"$godot" --path "$PWD" --position 3500,4100 --audio-driver Dummy --export-release macOS "$output"
+info="$output/Contents/Info.plist"
+test -e "$info"
+if [[ -n ${NAIWA_CATALOG:-} ]];then
+  packs=("$output"/Contents/Resources/*.pck)
+  [[ ${#packs} = 1 && -d "$NAIWA_CATALOG" ]]
+  metal_flags=(--measured "$NAIWA_CATALOG")
+  if [[ -n ${NAIWA_METALLIB:-} ]];then
+    xcrun -sdk macosx metal --version >/dev/null
+    metal_flags+=(--libraries "$NAIWA_METALLIB" --jobs "${NAIWA_JOBS:-3}")
+    for arch in arm64 x86_64; do
+      plutil -replace "LSMinimumSystemVersionByArchitecture.$arch" -string "26.0" "$info"
+    done
+  fi
+  python3 production/tools/metal_catalog.py "$packs[1]" "${metal_flags[@]}"
+  python3 production/tools/metal_catalog.py "$packs[1]" --check
+fi
+codesign --force --sign - --timestamp=none "$output"
+codesign --verify --deep --strict --verbose=2 "$output"
+plutil -lint "$info"
+du -sh "$output"

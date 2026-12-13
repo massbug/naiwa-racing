@@ -1,0 +1,32 @@
+#!/bin/zsh
+# Build only the requested assets. All outputs stay relative to this project.
+set -eu
+cd "$(dirname "$0")/../.."
+GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
+PYTHON="${PYTHON:-python3}"
+mode="${1:-}"
+case "$mode" in
+  audio|fonts|portraits|icons|all) ;;
+  *) echo "Usage: ui/authoring/rebuild audio|fonts|portraits|icons|all"; exit 2 ;;
+esac
+if [[ "$mode" == "audio" || "$mode" == "all" ]]; then
+  "$PYTHON" ui/authoring/sounddesign.py
+  "$GODOT" --headless --path . --import
+  "$PYTHON" ui/authoring/wave_imports.py
+fi
+if [[ "$mode" == "fonts" || "$mode" == "all" ]]; then
+  "$PYTHON" ui/authoring/raceface.py
+  "$PYTHON" ui/authoring/subsets.py
+fi
+"$GODOT" --headless --path . --import
+if [[ "$mode" == "audio" || "$mode" == "all" ]]; then
+  "$GODOT" --headless --path . --script "$PWD/ui/authoring/bankcheck.gd"
+fi
+if [[ "$mode" == "portraits" || "$mode" == "all" ]]; then
+  "$GODOT" --path . --resolution 384x320 --audio-driver Dummy --script "$PWD/ui/authoring/portraits.gd"
+  "$GODOT" --headless --path . --import
+fi
+if [[ "$mode" == "icons" || "$mode" == "all" ]]; then
+  "$GODOT" --path . --resolution 384x320 --audio-driver Dummy --script "$PWD/ui/authoring/emblems.gd"
+  "$GODOT" --headless --path . --import
+fi
