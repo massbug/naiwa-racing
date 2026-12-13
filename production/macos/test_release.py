@@ -1,0 +1,159 @@
+"""Exercise publication without credentials, network calls or a real release."""
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+import uuid
+
+import release as r
+
+
+class ReleaseTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.pair = self.root / "signed"
+        self.env = dict(VERSION="2.1.0", GITHUB_SHA="1" * 40, GITHUB_RUN_ID="42",
+                        RUNNER_TEMP=temp.name, GAME_SHA256="a" * 64, FROM_TAG="false",
+                        EXPECTED_TEAM="TEST", EXPECTED_CERT="D" * 40,
+                        GITHUB_STEP_SUMMARY=str(self.root / "summary.md"))
+        self.tag = None
+        self.entry = None
+        self.corrupt_upload = False
+        self.created = self.published = 0
+        self.uploads = []
+        for product, filename in zip(r.PRODUCTS, r.filenames()):
+            p = self.pair / product
+            p.mkdir(parents=True)
+            (p / filename).write_bytes(product.encode())
+            digest = r.digest(p / filename)
+            report = dict(repository=r.REPO, source_sha=self.env["GITHUB_SHA"],
+                          game_sha256=self.env["GAME_SHA256"], team_id="TEST",
+                          workflow="42", product=product, dmg=filename,
+                          notarization="Accepted", notarization_id=str(uuid.uuid4()),
+                          version="2.1.0", build="2.1.0", game_files=628,
+                          signing_certificate_sha1="D" * 40, sha256=digest,
+                          shader_variants=1429 if product == "m3" else 0,
+                          architectures=["arm64", "x86_64"])
+            (p / "receipt.json").write_text(json.dumps(report))
+            (p / r.CHECKSUMS).write_text(f"{digest}  {filename}\n")
+        for key, fake in [("gh", self.cli), ("pages", self.pages), ("api", self.api)]:
+            change = patch.object(r, key, fake)
+            change.start()
+            self.addCleanup(change.stop)
+
+    def pages(self, endpoint):
+        if endpoint == "tags":
+            return [{"name": "v2.1.0", "commit": {"sha": self.tag}}] if self.tag else []
+        self.assertEqual(endpoint, "releases")
+        return [self.entry] if self.entry else []
+
+    def api(self, endpoint):
+        self.assertEqual(endpoint, "releases/tags/v2.1.0")
+        return self.entry
+
+    def cli(self, *args):
+        self.assertEqual(args[0], "release")
+        self.assertEqual(args[2], "v2.1.0")
+        self.assertEqual(args[args.index("--repo") + 1], r.REPO)
+        self.assertNotIn("--clobber", args)
+        if args[1] == "create":
+            self.assertIn("--draft", args)
+            self.assertIsNone(self.entry)
+            self.created += 1
+            self.entry = dict(id=1, tag_name=args[2], target_commitish=args[args.index("--target")+1],
+                              draft=True, prerelease=False, author={"login": "github-actions[bot]"},
+                              body=args[args.index("--notes")+1], assets=[], html_url="test-release")
+        elif args[1] == "upload":
+            path = Path(args[-1])
+            self.assertTrue(self.entry["draft"])
+            self.assertNotIn(path.name, self.uploads)
+            self.uploads.append(path.name)
+            digest = "bad" if self.corrupt_upload else r.digest(path)
+            self.entry["assets"].append(dict(name=path.name, size=path.stat().st_size,
+                                              state="uploaded", digest="sha256:" + digest))
+        else:
+            self.assertEqual(args[1], "edit")
+            self.assertIn("--draft=false", args)
+            self.assertIn("--latest", args)
+            self.assertEqual(set(self.uploads), {*r.filenames(), r.CHECKSUMS})
+            self.entry["draft"] = False
+            self.tag = args[args.index("--target")+1]
+            self.published += 1
+
+    def test_versions(self):
+        self.assertEqual(r.parse_version("refs/tags/v2.1.0"), ("2.1.0", True))
+        for value in ("2.1.0", "v2.1.0"):
+            self.assertEqual(r.parse_version(value), ("2.1.0", False))
+        for value in ("main", "v2.1", "2.1.0\nfoo=bar", "refs/heads/main", "2.1.01", "../v2.1.0"):
+            with self.assertRaises(ValueError):
+                r.parse_version(value)
+
+    def test_dispatch_and_immutable_release(self):
+        r.publish(self.env)
+        self.assertEqual(self.published, 1)
+        with self.assertRaises(ValueError):
+            r.publish(self.env)
+        self.assertEqual(self.created, 1)
+
+    def test_tagged_release(self):
+        self.env["FROM_TAG"] = "true"
+        for self.tag in (None, "0" * 40):
+            with self.assertRaises(ValueError):
+                r.publish(self.env)
+        self.assertEqual(self.created, 0)
+        self.tag = self.env["GITHUB_SHA"]
+        r.publish(self.env)
+        self.assertEqual(self.published, 1)
+
+    def test_changed_dmg(self):
+        (self.pair / "m3" / r.filenames()[0]).write_bytes(b"different")
+        with self.assertRaises(ValueError):
+            r.publish(self.env)
+        self.assertEqual(self.created, 0)
+
+    def test_missing_dmg(self):
+        (self.pair / "universal" / r.filenames()[1]).unlink()
+        with self.assertRaises(ValueError):
+            r.publish(self.env)
+        self.assertEqual(self.created, 0)
+
+    def test_wrong_receipts(self):
+        receipt = self.pair / "universal" / "receipt.json"
+        original = json.loads(receipt.read_text())
+        for key, bad in [("notarization", "In Progress"), ("source_sha", "2"*40),
+                         ("workflow", "500"), ("signing_certificate_sha1", "A"*40),
+                         ("team_id", "OTHER"), ("game_sha256", "0"*64), ("build", "2.1.1")]:
+            with self.subTest(field=key):
+                receipt.write_text(json.dumps({**original, key: bad}))
+                with self.assertRaises(ValueError):
+                    r.publish(self.env)
+        self.assertEqual(self.created, 0)
+
+    def test_corrupt_remote_asset_stays_private(self):
+        self.corrupt_upload = True
+        with self.assertRaises(ValueError):
+            r.publish(self.env)
+        self.assertTrue(self.entry["draft"])
+        self.assertEqual(self.published, 0)
+
+    def test_resume_only_own_run(self):
+        def interrupt(*args):
+            if len(self.uploads) == 1:
+                raise RuntimeError("Connection closed")
+            return self.cli(*args)
+        with patch.object(r, "gh", interrupt), self.assertRaises(RuntimeError):
+            r.publish(self.env)
+        self.assertTrue(self.entry["draft"])
+        with self.assertRaises(ValueError):
+            r.existing("2.1.0", self.env["GITHUB_SHA"], "900")
+        r.publish(self.env)
+        self.assertEqual(self.created, 1)
+        self.assertEqual(self.published, 1)
+        self.assertEqual(len(self.uploads), 3)
+
+
+if __name__ == "__main__":
+    unittest.main()

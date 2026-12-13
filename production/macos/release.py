@@ -1,0 +1,246 @@
+"""Release only the two Apple-accepted macOS exports of one Actions run."""
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+from uuid import UUID
+
+REPO = "massbug/naiwa-racing"
+HERE = Path(__file__).resolve().parent
+VERSION = r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
+PRODUCTS = ("m3", "universal")
+CHECKSUMS = "SHA256SUMS.txt"
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def gh(*args):
+    return subprocess.check_output(["gh", *args], text=True).strip()
+
+
+def api(path):
+    return json.loads(gh("api", f"repos/{REPO}/{path}"))
+
+
+def pages(path):
+    result = gh("api", f"repos/{REPO}/{path}?per_page=100", "--paginate", "--slurp")
+    return [item for page in json.loads(result) for item in page]
+
+
+def parse_version(raw):
+    from_tag = raw.startswith("refs/tags/v")
+    version = raw[len("refs/tags/v"):] if from_tag else raw.removeprefix("v")
+    require(re.fullmatch(VERSION, version), "Expected a release version such as 2.0.1")
+    return version, from_tag
+
+
+def numbers(version):
+    return tuple(map(int, version.split(".")))
+
+
+def tag_commit(version):
+    return next((t["commit"]["sha"] for t in pages("tags") if t["name"] == "v" + version), None)
+
+
+def check_tag(version, commit, from_tag):
+    target = tag_commit(version)
+    require(target == commit or (not from_tag and target is None),
+            "Version tag is missing or points to a different commit")
+
+
+def permalink(run):
+    return f"https://github.com/{REPO}/actions/runs/{run}"
+
+
+def existing(version, commit, run):
+    """Never replace an existing release, move a tag, or adopt another draft."""
+    draft = None
+    for release in pages("releases"):
+        tag = release["tag_name"]
+        if tag == "v" + version:
+            require(release["draft"] and release["author"]["login"] == "github-actions[bot]"
+                    and release["target_commitish"] == commit
+                    and permalink(run) + ")" in (release["body"] or "") and draft is None,
+                    f"{tag} already exists. Use a new version.")
+            draft = release
+        if not release["draft"] and not release["prerelease"] and re.fullmatch("v" + VERSION, tag):
+            require(numbers(version) > numbers(tag[1:]), f"Choose a newer version than {tag}")
+    return draft
+
+
+def prepare(env):
+    version, from_tag = parse_version(env["REQUESTED_VERSION"])
+    mode = env["MODE"]
+    require(mode in ("build", "release", "verify"), "Unknown action")
+    if mode == "release":
+        check_tag(version, env["GITHUB_SHA"], from_tag)
+        existing(version, env["GITHUB_SHA"], env["GITHUB_RUN_ID"])
+    with open(env["GITHUB_OUTPUT"], "a") as out:
+        print("version=" + version, file=out)
+        print("from_tag=" + str(from_tag).lower(), file=out)
+    print(f"{mode} v{version} at {env['GITHUB_SHA']}")
+
+
+def digest(path):
+    h = sha256()
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def filenames():
+    return [f"NaiwaRacing-macOS-{p}.dmg" for p in PRODUCTS]
+
+
+def sums(hashes):
+    return "".join(f"{hashes[name]}  {name}\n" for name in filenames())
+
+
+def verify_pair(root, version, commit, run, expected=None):
+    """Return only the two known DMGs and checksums. Never publish CI internals."""
+    files, hashes, reports = {}, {}, []
+    for product, filename in zip(PRODUCTS, filenames()):
+        folder = root / product
+        require(not folder.is_symlink() and {p.name for p in folder.iterdir()} ==
+                {filename, CHECKSUMS, "receipt.json"}, f"Unexpected {product} artifact")
+        require(all(not p.is_symlink() and p.is_file() for p in folder.iterdir()),
+                "Expected regular files")
+        report = json.loads((folder / "receipt.json").read_text())
+        require(report["repository"] == REPO and report["source_sha"] == commit
+                and report["workflow"] == str(run) and report["product"] == product
+                and report["dmg"] == filename and report["build"] == version,
+                f"{product} build provenance mismatch")
+        # The original 2.0.0 export used 2.0 as its short version.
+        require(report["version"] == version or (expected is None and version == "2.0.0"
+                and report["version"] == "2.0"), "Short version mismatch")
+        require(report["notarization"] == "Accepted" and UUID(report["notarization_id"]).int,
+                f"{product} notarization was not accepted")
+        require(report["shader_variants"] > 0 if product == "m3" else report["shader_variants"] == 0,
+                "Incorrect Metal profile")
+        if expected:
+            for key, value in expected.items():
+                require(value and report[key] == value, f"{key} mismatch")
+        path = folder / filename
+        sha = digest(path)
+        require(sha == report["sha256"] and (folder / CHECKSUMS).read_text() == f"{sha}  {filename}\n",
+                f"{filename} checksum mismatch")
+        files[filename] = path
+        hashes[filename] = sha
+        reports.append(report)
+    a, b = reports
+    for key in ["team_id", "signing_certificate_sha1", "game_sha256", "game_files", "architectures"]:
+        require(a[key] == b[key], f"Installers differ in {key}")
+    require(a["notarization_id"] != b["notarization_id"], "Two distinct submissions required")
+    checksum_file = root / CHECKSUMS
+    checksum_file.write_bytes(sums(hashes).encode("ascii"))
+    files[CHECKSUMS] = checksum_file
+    hashes[CHECKSUMS] = digest(checksum_file)
+    return files, hashes
+
+
+def verify_remote(release, hashes, partial=False):
+    seen = set()
+    for asset in release["assets"]:
+        name = asset["name"]
+        require(name not in seen and name in hashes, "Duplicate or unexpected release attachment")
+        require(asset["state"] == "uploaded" and asset["size"] > 0 and
+                asset["digest"] == "sha256:" + hashes[name], f"GitHub digest mismatch for {name}")
+        seen.add(name)
+    require(partial or seen == set(hashes), "The release is incomplete")
+    return seen
+
+
+def publish(env):
+    version, commit, run = env["VERSION"], env["GITHUB_SHA"], env["GITHUB_RUN_ID"]
+    from_tag = env["FROM_TAG"] == "true"
+    tag = "v" + version
+    root = Path(env["RUNNER_TEMP"]) / "signed"
+    files, hashes = verify_pair(root, version, commit, run, {
+        "game_sha256": env["GAME_SHA256"], "team_id": env["EXPECTED_TEAM"],
+        "signing_certificate_sha1": env["EXPECTED_CERT"].upper(),
+    })
+    check_tag(version, commit, from_tag)
+    if not existing(version, commit, run):
+        body = (HERE / "release.md").read_text().replace("@RUN_ID@", run)
+        gh("release", "create", tag, "--repo", REPO, "--draft", "--target", commit,
+           "--title", f"奶团飞车 {tag} · 下山见", "--notes", body)
+    draft = existing(version, commit, run)
+    require(draft, "Draft not found")
+    present = verify_remote(draft, hashes, partial=True)
+    for name, path in files.items():
+        if name not in present:
+            gh("release", "upload", tag, "--repo", REPO, str(path))
+    updated = existing(version, commit, run)
+    require(updated and updated["id"] == draft["id"], "Draft identity changed")
+    verify_remote(updated, hashes)
+    check_tag(version, commit, from_tag)
+    gh("release", "edit", tag, "--repo", REPO, "--target", commit, "--draft=false", "--latest")
+    live = api("releases/tags/" + tag)
+    require(live["id"] == draft["id"] and not live["draft"] and not live["prerelease"],
+            "Published release does not match the draft")
+    check_tag(version, commit, True)
+    verify_remote(live, hashes)
+    print(live["html_url"])
+    with open(env["GITHUB_STEP_SUMMARY"], "a") as out:
+        print(f"[{tag}]({live['html_url']}) · `{commit}`\n\n```\n{sums(hashes)}```", file=out)
+
+
+def audit(version):
+    """Read-only verification, including the original artifacts while retained."""
+    live = api("releases/tags/v" + version)
+    require(not live["draft"] and not live["prerelease"], "Not a public release")
+    match = re.search(re.escape(permalink("")) + r"(\d+)\)", live["body"])
+    require(match, "Release does not link its signing run")
+    run = match[1]
+    meta = api("actions/runs/" + run)
+    commit = meta["head_sha"]
+    require(meta["conclusion"] == "success" and meta["path"] == ".github/workflows/macos.yml"
+            and meta["head_branch"] == "main", "Not a successful macOS signing run")
+    check_tag(version, commit, True)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        # Verify public downloads independently of GitHub's own metadata.
+        gh("release", "download", "v" + version, "--repo", REPO, "--dir", str(root),
+           "--pattern", "NaiwaRacing-macOS-*.dmg", "--pattern", CHECKSUMS)
+        hashes = {name: digest(root / name) for name in [*filenames(), CHECKSUMS]}
+        require((root / CHECKSUMS).read_text() == sums(hashes), "Public checksums do not match")
+        verify_remote(live, hashes)
+        artifacts = api(f"actions/runs/{run}/artifacts?per_page=100")["artifacts"]
+        active = {a["name"] for a in artifacts if not a["expired"]}
+        pairs = [k for k in range(1, meta["run_attempt"] + 1)
+                 if all(f"NaiwaRacing-macOS-{p}-{k}" in active for p in PRODUCTS)]
+        if pairs:
+            for product in PRODUCTS:
+                gh("run", "download", run, "--repo", REPO, "--dir", str(root / product),
+                   "--name", f"NaiwaRacing-macOS-{product}-{max(pairs)}")
+            _, original = verify_pair(root, version, commit, run)
+            require(hashes == original, "Public DMGs differ from the signing job")
+            print("Both Apple receipts and both original signing artifacts match the release.")
+        else:
+            print("Signing artifacts unavailable. Checked public files and source tag only.")
+    print(f"v{version} {commit} {permalink(run)}\n{sums(hashes)}")
+
+
+if __name__ == "__main__":
+    env = os.environ
+    require(env.get("GITHUB_REPOSITORY") == REPO and env.get("GITHUB_ACTIONS") == "true"
+            and env.get("GITHUB_REF") == "refs/heads/main"
+            and env.get("GITHUB_EVENT_NAME") == "workflow_dispatch", "Run on main in GitHub Actions")
+    if sys.argv[1:] == ["prepare"]:
+        prepare(env)
+    else:
+        require(re.fullmatch(VERSION, env["VERSION"]), "Invalid version")
+        if sys.argv[1:] == ["publish"]:
+            publish(env)
+        elif sys.argv[1:] == ["audit"]:
+            audit(env["VERSION"])
+        else:
+            raise ValueError("Choose prepare, publish or audit")

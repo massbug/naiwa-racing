@@ -11,8 +11,17 @@ plain="$out/universal/奶团飞车.app"
 tuned="$out/m3/奶团飞车.app"
 run_godot() {
   local log="$out/$1.log"
+  echo "==> Godot $1 at $(date -u '+%H:%M:%S UTC')"
   shift
-  "$godot" --headless --path "$PWD" "$@" >"$log" 2>&1 || { tail -40 "$log"; return 1; }
+  # On a cold runner texture compression takes minutes. Show each newly
+  # reached import percentage and retain the full diagnostics for errors.
+  "$godot" --headless --path "$PWD" "$@" 2>&1 | tee "$log" | awk '
+    /reimport|savepack/ && /^\[ *[0-9]+%/ {
+      split($0,a,"%")
+      if (a[1] != prior) {print; fflush(); prior=a[1]}
+    }
+    /^forest=|^Loop \/ cue count|^Bank failures/ {print; fflush()}
+  ' || { tail -40 "$log"; return 1; }
   if grep -m12 -E 'ERROR:|SCRIPT ERROR|SHADER ERROR' "$log"; then return 1; fi
   tail -3 "$log"
 }
@@ -20,6 +29,12 @@ run_godot import --import
 run_godot race --script res://race/check.gd
 run_godot audio --script res://ui/authoring/bankcheck.gd
 run_godot export --export-release macOS "$plain"
+if [[ -n "${RELEASE_VERSION:-}" ]]; then
+  # Stamp the CI version before either signing step. Local builds use the
+  # versions stored in the Godot export preset.
+  /usr/bin/plutil -replace CFBundleShortVersionString -string "$RELEASE_VERSION" "$plain/Contents/Info.plist"
+  /usr/bin/plutil -replace CFBundleVersion -string "$RELEASE_VERSION" "$plain/Contents/Info.plist"
+fi
 codesign --force --sign - --timestamp=none "$plain"
 ditto --noextattr --norsrc "$plain" "$tuned"
 python3 -B production/macos/metal_profile.py "$tuned"

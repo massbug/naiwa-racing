@@ -4,13 +4,17 @@
 
 ![Godot 实机五车阵容](ui/summit.jpg)
 
-## 开始游戏
+## 下载 macOS 正式版
 
-从 GitHub 克隆后，直接用 Godot 4.7.2 打开 [project.godot](project.godot)，等待首次资源导入完成，按 **F5**。游戏所需的资源都在仓库里，无需先安装 Blender 或重建地形。macOS 安装包和录制影片由交付目录单独提供。
+[**Apple M3 · macOS 26**](https://github.com/massbug/naiwa-racing/releases/download/v2.0.0/NaiwaRacing-macOS-m3.dmg)　·　[**通用 macOS 版**](https://github.com/massbug/naiwa-racing/releases/download/v2.0.0/NaiwaRacing-macOS-universal.dmg)　·　[版本说明与校验文件](https://github.com/massbug/naiwa-racing/releases/tag/v2.0.0)
 
-双击「奶团飞车.app」。macOS 启动时会把游戏窗口放大到当前屏幕的可用区域，保留菜单栏和窗口按钮。按 **F11** 进入全屏，再按一次回到原来的窗口状态。需要固定尺寸时，可用 `open -n 奶团飞车.app --args --resolution 1440x810 -- --windowed` 启动。
+选择一份安装盘，双击 DMG 并把「奶团飞车」拖到「应用程序」，复制完成后推出安装盘。用 Spotlight 搜索「奶团飞车」即可打开。M3 版带有预编译的 Metal 着色器。通用版供其他兼容 Metal 的 Mac 使用，首次在本机编译可能较慢。
 
-M3 版为 macOS 26 预编译了 Metal 着色器。通用版不带机型专用的预编译库，首次在本机编译 Metal 管线可能较慢。
+游戏默认放大到桌面可用区域，保留菜单栏和窗口按钮。按 **F11** 进入全屏，再按一次恢复原窗口。需要固定尺寸时，可运行 `open -n /Applications/奶团飞车.app --args --resolution 1440x810 -- --windowed`。
+
+两份安装盘都由 [GitHub Actions](https://github.com/massbug/naiwa-racing/actions/runs/49108488015) 从 [6a13151](https://github.com/massbug/naiwa-racing/commit/6a13151837f2b11bc5775a5380abadf0d1f57824) 构建，使用 Developer ID 签名并通过 Apple 公证。核验方法见 [macOS 构建说明](production/macos/README.md)。
+
+## 打开 Godot 工程
 
 开发时用 Godot 4.7.2 标准版导入本目录的 [project.godot](project.godot)。首次纹理导入需要一些时间。交付目录的「工程」还提供快速导入包，包含同一套源码与本机完成的纹理、音频等导入数据。按 **F5** 经载入页进入游戏。直接打开 [rally.tscn](rally.tscn) 可以编辑阵容，按 F6 略过载入页。运行时使用 Forward+，在 macOS 上通过 Metal 渲染。游戏离线运行，所有使用中的模型、地形、声音、字体和贴图都已随工程提供。
 

@@ -154,6 +154,8 @@ def main():
     require(secret.strip().startswith("-----BEGIN PRIVATE KEY-----"), "Invalid App Store Connect key")
     report = verify(app, product)
     require(report["game_sha256"] == env["GAME_SHA256"], "Unexpected game revision")
+    require(report["build"] == report["version"] == env["RELEASE_VERSION"],
+            "Unexpected application version")
     print("Verified game assets and bundle. Signing the app and installer.", flush=True)
     with tempfile.TemporaryDirectory(prefix="rally-identity-", dir=root) as tmp:
         temp = Path(tmp)
