@@ -45,6 +45,20 @@ var level:=1
 var started:int
 var probe:=false
 
+func _enter_tree():
+ # Use the current screen's working area on Retina displays. Keep the requested
+ # frame size for editor embedding, capture, benchmarks and windowed launches.
+ if DisplayServer.get_name()!="macOS" or not Engine.get_write_movie_path().is_empty():return
+ # Godot consumes its own --resolution/--position before exposing arguments.
+ var args:=OS.get_cmdline_user_args()
+ if "--windowed" in args:return
+ if "--maximized" not in args:
+  if "--benchmark" in args or "--switch-check" in args:return
+  if "--script" in OS.get_cmdline_args() or "-s" in OS.get_cmdline_args():return
+ var window:=get_window()
+ if window.mode==Window.MODE_WINDOWED and not window.is_embedded() and not window.borderless:
+  window.mode=Window.MODE_MAXIMIZED
+
 func _ready():
  started=Time.get_ticks_usec()
  timeline["start"]=Time.get_ticks_msec()

@@ -327,12 +327,18 @@ func command(cmd:String,value:int=0):
    elif state=="menu":gui.menu(selected,woods,solo,quality,muted,_best())
    else:gui.flash(QUALITY[quality] if cmd=="quality" else ("声音关" if muted else "声音开"))
 
+var _restore_window_mode:=Window.MODE_WINDOWED
+
 func _unhandled_key_input(e:InputEvent):
  if not (e is InputEventKey) or not e.pressed or e.echo or e.meta_pressed or e.ctrl_pressed:return
  var k=e.keycode
  if k==KEY_F11:
   var w=get_window()
-  w.mode=Window.MODE_WINDOWED if w.mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+  if w.mode in [Window.MODE_FULLSCREEN,Window.MODE_EXCLUSIVE_FULLSCREEN]:
+   w.mode=_restore_window_mode
+  else:
+   _restore_window_mode=w.mode
+   w.mode=Window.MODE_FULLSCREEN
   return
  if dialog=="mix":
   _mix_key(k)
