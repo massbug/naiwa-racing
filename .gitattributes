@@ -16,3 +16,6 @@
 *.jpg binary
 *.png binary
 *.xz binary
+
+# Preserve the original self-contained WebGL game byte-for-byte.
+/docs/index.html -text -diff

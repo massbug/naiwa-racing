@@ -4,6 +4,12 @@
 
 ![Godot 实机五车阵容](ui/summit.jpg)
 
+## [在线试玩原版网页游戏](https://massbug.github.io/naiwa-racing/)
+
+点「开始比赛」，按住 **W** 加速，**A / D** 转向，数字键 **1–4** 切换视角。首次打开需载入约 26 MiB 的单文件游戏。也可以下载 [原版 HTML](https://raw.githubusercontent.com/massbug/naiwa-racing/main/docs/index.html)，直接用浏览器离线打开。
+
+网页保留最初的 WebGL 画面与操作。新版 Godot 画质、驾驶镜头和音效请在下方的 macOS 版本中体验。两个版本的存档独立。
+
 ## 下载 macOS 正式版
 
 [**Apple M3 · macOS 26**](https://github.com/massbug/naiwa-racing/releases/download/v2.0.0/NaiwaRacing-macOS-m3.dmg)　·　[**通用 macOS 版**](https://github.com/massbug/naiwa-racing/releases/download/v2.0.0/NaiwaRacing-macOS-universal.dmg)　·　[版本说明与校验文件](https://github.com/massbug/naiwa-racing/releases/tag/v2.0.0)
