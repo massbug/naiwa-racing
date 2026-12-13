@@ -2,6 +2,22 @@
 from collect import *
 from profiles import profiles
 from frame_guide import guide
+
+def verify_installers(root):
+ releases=[]
+ for product,relative in [('m3','奶团飞车-macOS26-M3'),('universal','工程/奶团飞车-macOS通用')]:
+  report=read(root/'核验'/'签名'/(product+'.json'))
+  assert report['repository']=='massbug/naiwa-racing' and report['product']==product
+  assert report['notarization']=='Accepted' and report['notarization_id']
+  assert (root/(relative+'.zip')).is_file()
+  digest=hashlib.sha256()
+  with (root/(relative+'.dmg')).open('rb') as f:
+   for block in iter(lambda:f.read(1024*1024),b''):digest.update(block)
+  assert digest.hexdigest()==report['sha256'],relative
+  releases.append(report)
+ for key in ['source_sha','game_sha256','workflow','team_id','signing_certificate_sha1']:
+  assert releases[0][key]==releases[1][key],key
+
 def publish(d,preview):
  r=d/'release'
  if preview:
@@ -47,16 +63,22 @@ def publish(d,preview):
     else:assert (x/'capture-check.json').is_file()
   track=guide(d/'movie',tag,n,int(v['nb_frames']))
   movies.append(dict(id=n,name=title,type=mode,desc=desc,format=dim,path=src,seconds=float(v['duration']),poster=thumb(poster,r,'screen-'+str(n),1620),image=thumb(poster,r,'movie-'+str(n),336),guide=track))
+ response_file=r/'核验'/'启动与切换'/'summary.json'
+ response=read(response_file) if response_file.exists() else []
+ for run in response:
+  assert (r/run['audio']).is_file() and (r/run['raw']).is_file()
  reports=profiles(r,preview)
  stats=reports[0]['stats'] if reports else []
  twinpath=r/'核验'/'录制'/'动态对照'/'twin.json'
  twin=read(twinpath) if twinpath.is_file() else None
  if not preview:
+  verify_installers(r)
+  assert len(reports)==3 and len(response)==3
   assert twin and (r/twin['path']).is_file()
   assert len(twin['timeline'])==9 and sum(c['count'] for c in twin['timeline'])==twin['count']
- doc=dict(pairs=read(index/'同机位.json'),stills=stills,movies=movies,reports=reports,twin=twin)
+ doc=dict(pairs=read(index/'同机位.json'),stills=stills,movies=movies,reports=reports,twin=twin,response=response)
  if not preview:
-  for v in ['奶团飞车-macOS26-M3.zip','工程/奶团飞车-Godot源码.zip','建模/奶团飞车-Blender工坊.zip','影片/镜头表.md','工程/地貌与路面制作素材.zip','工程/奶团飞车-macOS通用.zip','性能与验收.md','核验/性能/默认窗口/statistics.json']:assert (r/v).is_file(),v
+  for v in ['工程/奶团飞车-Godot源码.zip','工程/奶团飞车-Godot快速导入.zip','建模/奶团飞车-Blender工坊.zip','影片/镜头表.md','工程/地貌与路面制作素材.zip','开始这里.md','性能与验收.md',reports[0]['link']]:assert (r/v).is_file(),v
  html=(HERE/'index.html').read_text().replace('/*DATA*/{}',json.dumps(doc,ensure_ascii=False,separators=(',',':')))
  (dest/'index.html').write_text(html)
  print('A/B',len(doc['pairs']),'gallery',sum(map(len,stills.values())),'movies',len(movies),'profiles',len(stats),'preview',preview)

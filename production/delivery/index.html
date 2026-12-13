@@ -235,6 +235,28 @@ tr.current td:first-child{color:var(--accent);box-shadow:inset 3px 0 var(--accen
  .twinFine{padding:0 10px 10px;font-size:12px}
  #movingPair{margin-left:6px}
 }
+#startTest{border-top:1px solid var(--hair);padding-top:26px;margin-top:48px}
+#startTest p{font-size:14px;margin:14px 0;max-width:90ch}
+#startTest .plotHead{gap:12px}
+#sourceTabs{max-width:100%}
+#watchKeys{margin:26px 0 16px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+#watchKeys div{border-left:2px solid var(--hair);padding-left:18px}
+#watchKeys span{display:block;font-size:14px;color:var(--light)}
+#watchKeys b{font:clamp(24px,2.4vw,36px)/1.2 Apex,system-ui;font-variant-numeric:tabular-nums}
+#watchKeys small{padding-left:6px}
+#keyList{display:grid;grid-template-columns:repeat(12,1fr);gap:4px}
+#keyList button{display:grid;place-items:center;position:relative;background:#192023;padding:10px 0 14px;gap:3px;overflow:hidden;font-variant-numeric:tabular-nums}
+#keyList button:hover,#keyList button:focus-visible,#keyList [aria-current=true]{background:#333d41;color:var(--accent)}
+#keyList button b{font-size:15px}
+#keyList button:after{content:'';position:absolute;bottom:0;left:0;width:var(--ms);height:3px;background:var(--accent)}
+#stream{margin-top:22px;background:var(--panel);padding:18px 20px}
+#streamLine{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:20px}
+#traceAudio{max-width:100%;height:36px}
+#mixWave{display:block;width:100%;height:84px;margin:6px 0;cursor:crosshair;touch-action:pan-y}
+#stream .refs{flex-wrap:wrap;display:flex;justify-content:space-between;gap:6px}
+#sampleMoment{font-size:14px;color:var(--light);font-variant-numeric:tabular-nums}
+@media(max-width:840px){#watchKeys{grid-template-columns:1fr 1fr}#keyList{grid-template-columns:repeat(6,1fr)}}
+@media(max-width:480px){#stream{padding:14px}#watchKeys div{padding-left:9px}#keyList button b{font-size:13px}#keyList button small{font-size:11px}#keyList{grid-template-columns:repeat(4,1fr)}}
 </style>
 </head>
 <body>
@@ -309,15 +331,34 @@ tr.current td:first-child{color:var(--accent);box-shadow:inset 3px 0 var(--accen
 <p id="peakDetail"></p>
 </div>
 </div>
+<div id="startTest" hidden>
+<div class="plotHead"><h3>从启动到发车 <small>选车页实测</small></h3><div class="rack" id="sourceTabs" aria-label="选择测试版本"></div></div>
+<p>对照的是加载与音效修复前后的 Mac 版本。两次 1440 × 810 测试用于比较。大窗口使用本机启动时的尺寸，单独记录。按钮下方的橙线越长，按键到下一帧的间隔越久。</p>
+<div id="watchKeys">
+<div><span>引擎启动到选车</span><b id="waitMenu"></b><small>秒</small></div>
+<div><span>载入时最长一帧</span><b id="waitFrame"></b><small>毫秒</small></div>
+<div><span>首次切换</span><b id="waitFirst"></b><small>毫秒</small></div>
+<div><span>切换中位数</span><b id="waitMedian"></b><small>毫秒</small></div>
+</div>
+<div class="plotHead"><p id="keyText"></p><a id="keySource" class="underline">原始时序 ↗</a></div>
+<div id="keyList" aria-label="按实际按键顺序播放对应声音"></div>
+<div id="stream">
+<div id="streamLine"><strong>游戏总线原声　<small>CoreAudio · 48 kHz · 双声道</small></strong><audio controls preload="metadata" id="traceAudio"></audio></div>
+<canvas aria-label="按每 10 毫秒峰值绘制的原始音轨，可点击定位" id="mixWave"></canvas>
+<div class="refs"><span id="sampleMoment"></span><a id="rawAudio" class="underline" download>原始 WAV ↗</a></div>
+</div>
+<p>音轨直接取自游戏总线，包含切换赛道、静音、恢复和发车。音频起点是游戏开始采集混音的时刻，音量首次超过 −60 dBFS 作为起声点。帧时间记录到引擎绘制完成，不含显示器扫描延迟。</p>
+</div>
 </section>
 <section id="files">
-<div class="heading"><div><h2><span class="idx">05</span>工程与模型</h2><p>应用可在交付目录中直接双击启动。已使用本机临时签名，未经 Apple 公证。</p></div></div>
+<div class="heading"><div><h2><span class="idx">05</span>安装与工程</h2><p>选择一份 DMG，把「奶团飞车」拖入「应用程序」，复制完成后推出安装盘。两版均已使用 Developer ID 签名并通过 Apple 公证。</p></div></div>
 <div class="attach">
-<a href="奶团飞车-macOS26-M3.zip"><span>奶团飞车.app<small>Apple M3 · macOS 26 · 本地签名</small></span></a>
+<a href="奶团飞车-macOS26-M3.dmg"><span>奶团飞车 · M3 安装盘<small>macOS 26 · 含预编译 Metal 着色器</small></span></a>
 <a href="工程/奶团飞车-Godot源码.zip"><span>完整 Godot 工程<small>含材质、渲染、比赛和验收工具</small></span></a>
 <a href="建模/奶团飞车-Blender工坊.zip"><span>Blender 工坊<small>五车、驾驶舱、分离件与导出工具</small></span></a>
 </div>
-<div class="plus"><a class="underline" href="工程/奶团飞车-Godot快速导入.zip">Godot 快速导入包 ↗</a><a class="underline" href="工程/奶团飞车-macOS通用.zip">通用 macOS 导出包 ↗</a><a class="underline" href="工程/地貌与路面制作素材.zip">地貌与路面源素材 ↗</a><a class="underline" href="影片/配乐-下山见.wav">宣传片配乐 WAV ↗</a><a class="underline" href="开始这里.md">交付说明 ↗</a></div>
+<div class="plus"><a class="underline" href="工程/奶团飞车-macOS通用.dmg">通用 macOS 安装盘 ↗</a><a class="underline" href="奶团飞车-macOS26-M3.zip">M3 应用 ZIP ↗</a><a class="underline" href="工程/奶团飞车-macOS通用.zip">通用应用 ZIP ↗</a><a class="underline" href="核验/签名/m3.json">M3 公证记录 ↗</a><a class="underline" href="核验/签名/universal.json">通用版公证记录 ↗</a></div>
+<div class="plus"><a class="underline" href="工程/奶团飞车-Godot快速导入.zip">Godot 快速导入包 ↗</a><a class="underline" href="工程/地貌与路面制作素材.zip">地貌与路面源素材 ↗</a><a class="underline" href="影片/配乐-下山见.wav">宣传片配乐 WAV ↗</a><a class="underline" href="开始这里.md">交付说明 ↗</a></div>
 <p class="note"><a class="underline" href="旧版网页/奶团飞车.html" target="_blank" rel="noopener">打开旧版 WebGL 游戏 ↗</a>　浏览器可离线发车，沿用原有网页素材。本页展示的画质升级请在 macOS 应用中体验。</p>
 </section>
 </main>

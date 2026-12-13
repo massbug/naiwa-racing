@@ -411,7 +411,7 @@ function mountPerformance(reports){
   jump()
  }
  function fill(){
-  label("screen",(report.key==="initial"?"默认窗口 ":"测试窗口 ")+report.display)
+  label("screen",(report.key==="desktop"?"大窗口 ":"测试窗口 ")+report.display)
   label("summary",report.summary)
   $("statFile").href=report.link
   $("stats").replaceChildren()
@@ -583,3 +583,92 @@ function mountTwin(spec){
  show(0)
 }
 mountTwin(data.twin)
+
+function responsePanel(runs){
+ if(!runs || !runs.length)return
+ const audio=$("traceAudio"),canvas=$("mixWave"),ctx=canvas.getContext("2d")
+ const peak=Math.max(...runs.flatMap(r=>r.switches.map(x=>x.first_ms)))
+ let run,buttons=[],request,pending=null
+ $("startTest").hidden=false
+ function draw(){
+  const w=canvas.clientWidth,h=canvas.clientHeight,ratio=Math.min(devicePixelRatio||1,2)
+  if(!w||!run)return
+  if(canvas.width!==Math.round(w*ratio)||canvas.height!==Math.round(h*ratio)){
+   canvas.width=Math.round(w*ratio)
+   canvas.height=Math.round(h*ratio)
+  }
+  ctx.setTransform(ratio,0,0,ratio,0,0)
+  ctx.clearRect(0,0,w,h)
+  const cursor=audio.currentTime||0,step=w/run.wave.length
+  ctx.fillStyle="#303a3d"
+  ctx.fillRect(run.mute*w/run.duration,0,(run.unmute-run.mute)*w/run.duration,h)
+  for(let i=0;i<run.wave.length;i++){
+   const a=Math.max(.55,run.wave[i]*.0038*h)
+   ctx.fillStyle=i*.01<=cursor?"#ff9055":"#97acaf"
+   ctx.fillRect(i*step,h/2-a,Math.max(1,step),a*2)
+  }
+  let active=-1
+  run.switches.forEach((e,i)=>{
+   ctx.fillStyle="#fa935d"
+   ctx.fillRect(e.offset*w/run.duration,0,1,7)
+   if(cursor>=e.offset && cursor-e.offset<.4)active=i
+  })
+  buttons.forEach((b,i)=>b.setAttribute("aria-current",String(i===active)))
+  ctx.fillStyle="#fff"
+  ctx.fillRect(Math.min(w-2,cursor*w/run.duration),0,2,h)
+  const phase=cursor>=run.start?"发车":cursor>=run.unmute?"恢复声音":cursor>=run.mute?"静音":
+     cursor>=run.switches[0].offset?"切换赛道":cursor>=run.loading_ms/1000?"选车":"载入"
+  label("sampleMoment",phase+"　"+cursor.toFixed(2)+" / "+run.duration.toFixed(2)+" 秒　·　起声 "+run.onset_ms.toFixed(1)+" 毫秒")
+ }
+ function tick(){
+  cancelAnimationFrame(request)
+  draw()
+  if(!audio.paused && !audio.ended)request=requestAnimationFrame(tick)
+ }
+ function listen(second){
+  const seek=Math.max(0,Math.min(second,run.duration))
+  if(audio.readyState>=1)audio.currentTime=seek
+  else pending=seek
+  audio.play().catch(()=>draw())
+ }
+ audio.onloadedmetadata=()=>{
+  if(pending!==null){audio.currentTime=pending;pending=null}
+  draw()
+ }
+ function choose(item){
+  audio.pause()
+  run=item
+  pending=null
+  audio.src=item.audio
+  audio.load()
+  $("rawAudio").href=item.audio
+  $("keySource").href=item.raw
+  label("waitMenu",(item.menu_ms/1000).toFixed(2))
+  label("waitFrame",item.freeze_ms.toFixed(1))
+  label("waitFirst",item.switches[0].first_ms.toFixed(1))
+  label("waitMedian",item.median_ms.toFixed(1))
+  label("keyText",item.size.replace(/[()]/g,"").replace(", "," × ")+"　·　12 次 Q / E 切换，单位为毫秒。点按任一格听对应片段。")
+  $("keyList").replaceChildren()
+  buttons=item.switches.map((e,i)=>{
+   const b=element($("keyList"),"button")
+   element(b,"small","",pad(i+1)+" "+e.key)
+   element(b,"b","",e.first_ms.toFixed(1))
+   b.style.setProperty("--ms",100*e.first_ms/peak+"%")
+   b.setAttribute("aria-label","第 "+(i+1)+" 次 "+e.key+"，"+e.first_ms.toFixed(1)+" 毫秒，播放声音")
+   b.onclick=()=>listen(e.offset-.14)
+   return b
+  })
+  draw()
+ }
+ canvas.onclick=e=>listen(e.offsetX/canvas.clientWidth*run.duration)
+ audio.onplay=()=>{all("video").forEach(v=>v.pause());tick()}
+ all("video").forEach(v=>v.addEventListener("play",()=>audio.pause()))
+ audio.onpause=tick
+ audio.onseeked=draw
+ audio.onended=draw
+ new ResizeObserver(draw).observe(canvas)
+ const priority=[...runs].sort((a,b)=>Number(b.name==="after")-Number(a.name==="after"))
+ filters("sourceTabs",priority.map(r=>r.title),t=>choose(priority.find(r=>r.title===t)))
+ choose(priority[0])
+}
+responsePanel(data.response)

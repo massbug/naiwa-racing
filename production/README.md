@@ -142,6 +142,31 @@ NAIWA_RUNS='[{"name":"high-grove","driver":4,"level":1,"trail":true}]' productio
 python3 production/tools/frame_report.py "$WORK/forest" --save --details
 ```
 
+### 首屏、声音与 Q / E 切换
+
+把 `APP` 指向已解压的游戏。下例给测试进程独立的用户目录，并将音频采集点放在游戏输出衰减之前。测试程序使用 CoreAudio，只记录游戏混音。它依次触发 12 次 Q / E、静音、取消静音和起步。两次启动各自使用空白存档，保留系统的 Metal 缓存与音量设置。
+
+```sh
+APP="$WORK/奶团飞车.app"
+for kind in standard desktop; do
+  root="$WORK/start-$kind"
+  mkdir -p "$root/home/Library/Application Support" "$root/home/Library/Logs"
+  set -- --switch-check
+  if [ "$kind" = desktop ]; then set -- "$@" --maximized; fi
+  HOME="$root/home" CFFIXED_USER_HOME="$root/home" TAKES="$root" \
+    "$APP/Contents/MacOS/奶团飞车" --resolution 1440x810 --quit-after 2500 -- "$@"
+done
+```
+
+`keys.json` 区分按键进入处理器、处理完成和引擎绘制帧的时间。`monitor.wav` 是 48 kHz 双声道 PCM。按键延迟取事件开始到下一次 `frame_post_draw`，不包含系统合成与屏幕扫描时间。起声时间相对于总线开始采集，不能当成双击到听见声音的耗时。
+
+有相同探针记录的修复前版本时，下面的命令生成离线画廊的启动对照数据。交付版画廊另需三组性能测试（810p、1080p、大窗口）、影片、安装盘和签名核验记录。生成时校验两份安装盘的 SHA-256、来源和公证状态。
+
+```sh
+python3 production/delivery/startup.py "$WORK/start-before" "$WORK/start-standard" \
+  --desktop "$WORK/start-desktop" --target "$WORK/release"
+```
+
 ### 植被更新与帧时间
 
 植被分区长度 24 米，每前进 4 米跨过一组 LOD 判断边界。Godot 4.7.2 的 [RD MeshStorage](https://github.com/godotengine/godot/blob/4.7.2-stable/servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp#L1666-L1757) 在更换网格时可读取整个实例缓冲区。grove.gd 与 benches.gd 先对刚分配的空 MultiMesh 访问一次变换，再批量写入数据，借助当前引擎的 CPU 实例缓存计算包围盒。要复核此行为，请把相邻记录中 round(s / 4) 变化的样本与其余样本分开比较。当前实现依赖此版本的引擎细节，更换引擎后需要重测。交付目录的「核验/缓存复核」附有同样画质与里程下的样段数据、补丁和复算脚本。
