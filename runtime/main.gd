@@ -11,6 +11,7 @@ const SETTINGS="user://rally.cfg"
 @onready var stage=$Stage
 @onready var camera=$Camera
 var gui=preload("res://ui/hud.gd").new()
+var touch=preload("res://ui/touch.gd").new()
 var sound=preload("res://ui/audio.gd").new()
 var fx=preload("res://ui/effects.gd").new()
 var rigs=[]
@@ -81,7 +82,8 @@ func _ready():
  cfg.load(SETTINGS)
  sound.levels.read(cfg)
  muted=cfg.get_value("game","muted",false)
- quality=clampi(cfg.get_value("game","quality",1),0,2)
+ var default_quality=2 if OS.has_feature("mobile") else 1
+ quality=clampi(cfg.get_value("game","quality",default_quality),0,2)
  if cfg.has_section_key("game","quality") and not cfg.has_section_key("game","quality_format"):
   quality=2 if quality==1 else 0
  camera.make_current()
@@ -96,6 +98,7 @@ func _ready():
  add_child(sound)
  _lens()
  add_child(gui)
+ add_child(touch)
  gui.action.connect(command)
  get_window().size_changed.connect(_viewport_changed)
  get_window().focus_exited.connect(_lost_focus)
@@ -161,6 +164,7 @@ func _clear():
  grade.set_shader_parameter("impulse",0.)
  primary=false
  secondary=false
+ touch.set_active(false)
  camera.reset()
  for rig in rigs:
   rig.cockpit_shadow(false)
@@ -230,6 +234,7 @@ func _lost_focus():
 
 func _pause():
  dialog="pause"
+ touch.set_active(false)
  sound.drive(0,0,false,false,1.)
  gui.pause(camera.mode,quality,muted)
 
@@ -265,6 +270,13 @@ func _mix_key(k:int):
 
 func _exit_tree():
  if mix_dirty:_save()
+
+func _notification(what:int):
+ if what==NOTIFICATION_WM_GO_BACK_REQUEST:
+  if dialog=="mix":_mix_close()
+  elif dialog!="":command("resume")
+  elif state=="race":_pause()
+  elif state in ["reel","results"]:_home()
 
 func command(cmd:String,value:int=0):
  if cmd in ["solo","quality","help","resume"] and not testing:sound.cue("click")
@@ -382,9 +394,14 @@ func _unhandled_key_input(e:InputEvent):
 
 func _input_state():
  if testing:return fixed_inputs
- return {"steer":float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),
-  "throttle":Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP),"brake":Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN),
-  "nitro":Input.is_key_pressed(KEY_SHIFT),"skill":primary or Input.is_key_pressed(KEY_SPACE),"alt":secondary or Input.is_key_pressed(KEY_F)}
+ var kb_steer=float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT))
+ var touch_on=touch.active
+ return {"steer":clampf(kb_steer+(touch.steer if touch_on else 0.0),-1.0,1.0),
+  "throttle":Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) or (touch_on and touch.throttle),
+  "brake":Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN) or (touch_on and touch.brake),
+  "nitro":Input.is_key_pressed(KEY_SHIFT) or (touch_on and touch.nitro),
+  "skill":primary or Input.is_key_pressed(KEY_SPACE) or (touch_on and touch.consume_skill()),
+  "alt":secondary or Input.is_key_pressed(KEY_F) or (touch_on and touch.consume_alt())}
 
 func _event(kind:String,c:Dictionary,info):
  if absf(game.me.s-c.s)>110. and not reel:return
@@ -430,6 +447,7 @@ func _process(delta):
     secondary=false
    if game.done:
     state="finish"
+    touch.set_active(false)
     gui.panel.visible=false
     sound.drive(0,0,false,false,1.)
     sound.settle()
@@ -454,7 +472,7 @@ func _render(dt):
  var s=me.s
  stage.drive(s,game.open,me.alt,elapsed)
  Contact.update(game)
- camera.reverse=not testing and Input.is_key_pressed(KEY_R)
+ camera.reverse=not testing and (Input.is_key_pressed(KEY_R) or (touch.active and touch.reverse))
  if state=="reel":
   var lens=reel.aim(camera,get_viewport().get_visible_rect().size.aspect())
   var action=reel.index in [2,4,6] and me.out and game.time-me.outAt<1.37
@@ -511,7 +529,11 @@ func _render(dt):
   model.update_car(c,elapsed,dt)
  fx.seat=camera.seat if camera.seat.visible else null
  fx.advance(game,dt)
- if state=="race":gui.hud(game,camera.mode,count,hidden_ui)
+ if state=="race":
+  gui.hud(game,camera.mode,count,hidden_ui)
+  touch.set_active(count<=0. and dialog=="" and not hidden_ui,game)
+ else:
+  touch.set_active(false)
  if state!="finish":
   sound.motion(game,dt,camera.mode if state=="race" else 0)
   sound.drive(me.v,absf(me.steer),me.nitro or me.boost>0.,game.forest,dt)

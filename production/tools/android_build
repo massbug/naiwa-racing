@@ -1,0 +1,19 @@
+#!/bin/zsh
+# Headless Android arm64 APK export. Never opens a Godot window.
+# Defaults to --export-debug (signed with Godot's debug keystore).
+# Pass --release as the first argument to use --export-release.
+set -euo pipefail
+mode="--export-debug"
+if [[ "${1:-}" == "--release" ]]; then
+  mode="--export-release"
+  shift
+fi
+godot=${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}
+output=${1:-"$PWD/dist/android/NaiwaRacing.apk"}
+[[ "$output" = /* ]] || output="$PWD/$output"
+[[ "$output" = *.apk && -f "$PWD/rally.tscn" && -x "$godot" ]]
+mkdir -p "${output:h}"
+"$godot" --headless --audio-driver Dummy --path "$PWD" --import
+"$godot" --headless --audio-driver Dummy --path "$PWD" "$mode" Android "$output"
+test -s "$output"
+du -sh "$output"

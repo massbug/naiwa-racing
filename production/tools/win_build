@@ -1,0 +1,13 @@
+#!/bin/zsh
+# Headless Windows x86_64 export. Never opens a Godot window.
+set -euo pipefail
+godot=${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}
+output=${1:-"$PWD/dist/windows/NaiwaRacing.exe"}
+[[ "$output" = /* ]] || output="$PWD/$output"
+[[ "$output" = *.exe && -f "$PWD/rally.tscn" && -x "$godot" ]]
+mkdir -p "${output:h}"
+"$godot" --headless --audio-driver Dummy --path "$PWD" --import
+"$godot" --headless --audio-driver Dummy --path "$PWD" --export-release Windows "$output"
+test -s "$output"
+test -s "${output:r}.pck"
+du -sh "${output:h}"

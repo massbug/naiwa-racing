@@ -5,6 +5,7 @@ signal action(command: String, value: int)
 
 const Race = preload("res://race/race.gd")
 const Marks = preload("res://ui/markings.gd")
+const Touch = preload("res://ui/touch.gd")
 const BODY = preload("res://ui/Rally500.ttf")
 const HEAD = preload("res://ui/Rally800.ttf")
 const NUM = preload("res://ui/ApexDisplay.ttf")
@@ -459,8 +460,11 @@ func _hud() -> void:
 	_order(x,y,c)
 	_distance(w*.5,y,c.s)
 	_camera(w-x,y+19)
-	_speed(w-x-108,h-y-125,c)
-	_skills(x,h-y-33,c)
+	if Touch.is_touch_platform():
+		_speed(w*.5,h-y-116,c)
+	else:
+		_speed(w-x-108,h-y-125,c)
+		_skills(x,h-y-33,c)
 	_cues(w*.5,y+103,c)
 
 func _grid(x: float,y: float) -> void:
@@ -481,11 +485,14 @@ func _grid(x: float,y: float) -> void:
 		if i==3-count and phase>.04:
 			_slab(a,cy+56,40.*phase,6,PAPER,2.)
 	var base := h-y-16.
-	var pos := middle-316.
-	for row in [["W","加速",104],["S","刹车",105],["A D","转向",120],["SHIFT","氮气",138],["1–4","切换视角",130]]:
-		var span := _key(pos,base,row[0],PAPER)
-		_text(pos+span+9.,base-1,row[1],18,PAPER,HEAD,0.,true)
-		pos+=float(row[2])
+	if Touch.is_touch_platform():
+		_text(middle,base-1,"左屏转向  ·  右屏刹车漂移 / 氮气 / 技能  ·  默认自动油门",20,PAPER,HEAD,.5,true)
+	else:
+		var pos := middle-316.
+		for row in [["W","加速",104],["S","刹车",105],["A D","转向",120],["SHIFT","氮气",138],["1–4","切换视角",130]]:
+			var span := _key(pos,base,row[0],PAPER)
+			_text(pos+span+9.,base-1,row[1],18,PAPER,HEAD,0.,true)
+			pos+=float(row[2])
 
 func _order(x: float,y: float,c: Dictionary) -> void:
 	if timed:

@@ -67,7 +67,8 @@ func _ready():
  if probe:get_tree().root.add_child.call_deferred(load("res://runtime/travel.gd").new())
  settings.load(SETTINGS)
  silent=settings.get_value("game","muted",false)
- level=clampi(settings.get_value("game","quality",1),0,2)
+ var default_quality:=2 if OS.has_feature("mobile") else 1
+ level=clampi(settings.get_value("game","quality",default_quality),0,2)
  if settings.has_section_key("game","quality") and not settings.has_section_key("game","quality_format"):
   level=2 if level==1 else 0
  call_deferred("_start")

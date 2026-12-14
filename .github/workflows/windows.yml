@@ -1,0 +1,59 @@
+name: Build Windows (headless)
+run-name: Windows · ${{ inputs.version }}
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version label for the build artifact (e.g. 2.0.1)'
+        type: string
+        default: '2.0.0'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Godot 4.7.2 · Windows x86_64 export
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Godot 4.7.2 Linux headless editor and Windows templates
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/engine"
+          mkdir -p "$root"
+          cd "$root"
+          base=https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable
+          curl --fail --location --silent --show-error --retry 4 "${base}_linux.x86_64.zip" -o editor.zip
+          curl --fail --location --silent --show-error --retry 4 "${base}_export_templates.tpz" -o templates.tpz
+          echo "f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011  templates.tpz" | sha256sum -c -
+          unzip -q editor.zip
+          templates="$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          mkdir -p "$templates"
+          unzip -q -j templates.tpz "templates/windows_*" "templates/icudt_godot.dat" -d "$templates"
+          echo "GODOT=$root/Godot_v4.7.2-stable_linux.x86_64" >> "$GITHUB_ENV"
+          "$root/Godot_v4.7.2-stable_linux.x86_64" --version
+      - name: Import, test, and export Windows x86_64
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/build/NaiwaRacing-Windows"
+          mkdir -p "$out"
+          "$GODOT" --headless --audio-driver Dummy --path "$PWD" --import
+          "$GODOT" --headless --audio-driver Dummy --path "$PWD" --script res://race/check.gd
+          "$GODOT" --headless --audio-driver Dummy --path "$PWD" --export-release Windows "$out/NaiwaRacing.exe"
+          test -s "$out/NaiwaRacing.exe"
+          test -s "$out/NaiwaRacing.pck"
+          cd "$RUNNER_TEMP/build"
+          zip -r -9 "NaiwaRacing-Windows-x86_64-${{ inputs.version }}.zip" NaiwaRacing-Windows
+          sha256sum "NaiwaRacing-Windows-x86_64-${{ inputs.version }}.zip" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: NaiwaRacing-Windows-x86_64-${{ inputs.version }}
+          path: ${{ runner.temp }}/build/NaiwaRacing-Windows-x86_64-${{ inputs.version }}.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
