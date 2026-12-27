@@ -6,7 +6,9 @@ out=${1:A}
 godot=${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}
 [[ "$("$godot" --version)" = 4.7.2.stable.official.ed1daf0bf ]]
 [[ ! -e "$out/universal" && ! -e "$out/m3" ]]
-mkdir -p "$out"/{universal,m3}
+phase=${2:-all}
+case "$phase" in all|import|test|export) ;; *) echo "Expected all, import, test or export" >&2; exit 2 ;; esac
+mkdir -p "$out"
 plain="$out/universal/奶家国度.app"
 tuned="$out/m3/奶家国度.app"
 run_godot() {
@@ -25,9 +27,20 @@ run_godot() {
   if grep -m12 -E 'ERROR:|SCRIPT ERROR|SHADER ERROR' "$log"; then return 1; fi
   tail -3 "$log"
 }
-run_godot import --import
-run_godot race --script res://race/check.gd
-run_godot audio --script res://ui/authoring/bankcheck.gd
+if [[ "$phase" == all || "$phase" == import ]]; then
+  run_godot import --import
+  if [[ "$phase" == import ]]; then exit 0; fi
+fi
+if [[ "$phase" == all || "$phase" == test ]]; then
+  if [[ "$phase" == test ]]; then
+    GODOT="$godot" python3 -B production/tools/run_race_checks.py "$PWD" | tee "$out/race.log"
+  else
+    run_godot race --script res://race/check.gd
+  fi
+  run_godot audio --script res://ui/authoring/bankcheck.gd
+  if [[ "$phase" == test ]]; then exit 0; fi
+fi
+mkdir -p "$out"/{universal,m3}
 run_godot export --export-release macOS "$plain"
 # Preserve the project name used by user:// and the executable/PCK pair.
 for key in CFBundleName CFBundleDisplayName; do
@@ -44,7 +57,15 @@ ditto --noextattr --norsrc "$plain" "$tuned"
 python3 -B production/macos/metal_profile.py "$tuned"
 codesign --force --sign - --timestamp=none "$tuned"
 python3 -B production/macos/verify_bundle.py "$out" | tee "$out/build.json"
+# The validated bundles are immutable and have independent output paths.
+typeset -a archive_jobs
 for product in universal m3; do
-  ditto -c -k --norsrc --noextattr --keepParent "$out/$product/奶家国度.app" "$out/$product.zip"
-  shasum -a 256 "$out/$product.zip"
+  ditto -c -k --norsrc --noextattr --keepParent "$out/$product/奶家国度.app" "$out/$product.zip" &
+  archive_jobs+=("$!")
 done
+archive_failed=0
+for pid in "${archive_jobs[@]}"; do
+  wait "$pid" || archive_failed=1
+done
+(( archive_failed == 0 ))
+shasum -a 256 "$out/universal.zip" "$out/m3.zip"

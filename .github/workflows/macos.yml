@@ -116,13 +116,20 @@ jobs:
           persist-credentials: false
       - name: Install verified editor and export template
         run: production/macos/install_engine
-      - name: Import, run race and sound tests, compare both exports
+      - uses: ./.github/actions/godot-cache
+        with:
+          profile: macos
+      - name: Import changed textures, fonts and sound
+        run: production/macos/build "$RUNNER_TEMP/build" import
+      - name: Test races and audio
+        run: production/macos/build "$RUNNER_TEMP/build" test
+      - name: Export and compare universal and M3 builds
         id: seal
         env:
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-          production/macos/build "$RUNNER_TEMP/build"
+          production/macos/build "$RUNNER_TEMP/build" export
           cd "$RUNNER_TEMP/build"
           for name in universal m3; do
             echo "$name=$(shasum -a 256 "$name.zip" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"

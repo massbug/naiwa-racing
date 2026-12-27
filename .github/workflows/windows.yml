@@ -52,14 +52,19 @@ jobs:
           unzip -q -j templates.tpz "templates/windows_*" "templates/icudt_godot.dat" -d "$templates"
           echo "GODOT=$root/Godot_v4.7.2-stable_linux.x86_64" >> "$GITHUB_ENV"
           "$root/Godot_v4.7.2-stable_linux.x86_64" --version
-      - name: Import, test, and export Windows x86_64
+      - uses: ./.github/actions/godot-cache
+        with:
+          profile: windows
+      - name: Import changed game resources
+        run: '"$GODOT" --headless --audio-driver Dummy --path "$PWD" --import'
+      - name: Test races
+        run: python3 -B production/tools/run_race_checks.py "$PWD"
+      - name: Export Windows x86_64 and validate ZIP
         id: export
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/build/NaiwaRacing-Windows"
           mkdir -p "$out"
-          "$GODOT" --headless --audio-driver Dummy --path "$PWD" --import
-          "$GODOT" --headless --audio-driver Dummy --path "$PWD" --script res://race/check.gd
           "$GODOT" --headless --audio-driver Dummy --path "$PWD" --export-release Windows "$out/NaiwaRacing.exe"
           test -s "$out/NaiwaRacing.exe"
           test -s "$out/NaiwaRacing.pck"

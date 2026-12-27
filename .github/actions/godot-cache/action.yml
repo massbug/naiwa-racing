@@ -1,0 +1,29 @@
+name: Reuse Godot imported assets
+description: Cache imported game data only. Godot rechecks source digests on every build.
+inputs:
+  profile:
+    description: Export platform and import profile
+    required: true
+  project:
+    description: Godot project directory
+    default: .
+runs:
+  using: composite
+  steps:
+    - name: Identify import settings and source assets
+      id: assets
+      shell: bash
+      run: |
+        set -euo pipefail
+        # Git blob IDs avoid reading hundreds of MB or invalidating for script edits.
+        config=$(git ls-files -s -z -- project.godot '*.import' production/tools/android_stage.py | git hash-object --stdin)
+        assets=$(git ls-files -s -z -- '*.png' '*.jpg' '*.webp' '*.svg' '*.hdr' '*.ttf' '*.ogg' '*.wav' ':!production' ':!ui/authoring' | git hash-object --stdin)
+        echo "config=$config" >> "$GITHUB_OUTPUT"
+        echo "assets=$assets" >> "$GITHUB_OUTPUT"
+    - name: Restore imported assets for this engine, platform and profile
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ inputs.project }}/.godot/imported
+        key: godot-4.7.2-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.profile }}-${{ steps.assets.outputs.config }}-${{ steps.assets.outputs.assets }}
+        restore-keys: |
+          godot-4.7.2-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.profile }}-${{ steps.assets.outputs.config }}-

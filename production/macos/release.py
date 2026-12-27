@@ -160,6 +160,20 @@ def verify_remote(release, hashes, partial=False):
     return seen
 
 
+def wait_for_draft(version, commit, run, draft_id=None, hashes=None):
+    """The release list may lag a successful create or upload by a few seconds."""
+    for delay in (0, 1, 2, 4, 8, 15):
+        if delay:
+            time.sleep(delay)
+        draft = existing(version, commit, run)
+        if draft is None:
+            continue
+        require(draft_id is None or draft["id"] == draft_id, "Draft identity changed")
+        if hashes is None or verify_remote(draft, hashes, partial=True) == set(hashes):
+            return draft
+    raise ValueError("GitHub did not return the expected draft and attachments")
+
+
 def stage(env):
     version, commit, run = env["VERSION"], env["GITHUB_SHA"], env["GITHUB_RUN_ID"]
     from_tag = env["FROM_TAG"] == "true"
@@ -170,8 +184,7 @@ def stage(env):
         body = body.replace("@ASSETS@", f"https://github.com/{REPO}/releases/download/{tag}")
         gh("release", "create", tag, "--repo", REPO, "--draft", "--target", commit,
            "--title", "奶家国度", "--notes", body)
-    draft = existing(version, commit, run)
-    require(draft, "Draft not found")
+    wait_for_draft(version, commit, run)
     print("Upload the signed Android package to the draft for", tag)
 
 
@@ -215,9 +228,7 @@ def publish(env):
     for name, path in files.items():
         if name not in present:
             gh("release", "upload", tag, "--repo", REPO, str(path))
-    updated = existing(version, commit, run)
-    require(updated and updated["id"] == draft["id"], "Draft identity changed")
-    verify_remote(updated, hashes)
+    wait_for_draft(version, commit, run, draft["id"], hashes)
     check_tag(version, commit, from_tag)
     gh("release", "edit", tag, "--repo", REPO, "--target", commit, "--draft=false", "--latest")
     live = api("releases/tags/" + tag)

@@ -22,15 +22,27 @@ func _check(valid:bool, message:String) -> void:
 
 func _init() -> void:
 	race.event.connect(_record)
-	_abilities()
-	_exhibition()
-	_inputs()
-	_lap_transition()
+	# Local runs cover everything. CI distributes adjacent drivers across cores.
+	var part := -1
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--ci-race-part="):
+			part = arg.get_slice("=",1).to_int()
+	if part <= 0:
+		_abilities()
+		_exhibition()
+		_inputs()
+		_lap_transition()
+	var scenario := 0
 	for course in [false,true]:
 		for solo in [true,false]:
 			for driver in 5:
-				_simulate(course,solo,driver)
-	print("20 race scenarios, controls and abilities. Failures: ",failures)
+				if part < 0 or scenario % 4 == part:
+					_simulate(course,solo,driver)
+				scenario += 1
+	if part < 0:
+		print("20 race scenarios, controls and abilities. Failures: ",failures)
+	else:
+		print("Race part ",part,". Failures: ",failures)
 	quit(1 if failures else 0)
 
 

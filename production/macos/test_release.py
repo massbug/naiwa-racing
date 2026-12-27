@@ -155,6 +155,17 @@ class ReleaseTest(unittest.TestCase):
             r.publish(self.env)
         self.assertEqual(self.created, 1)
 
+    def test_delayed_draft_visibility(self):
+        original = r.existing
+        def delayed(*args):
+            return original(*args) if sleep.called else None
+        with patch.object(r.time, "sleep") as sleep, patch.object(r, "existing", delayed):
+            self.prepare_release()
+        sleep.assert_called_once_with(1)
+        self.assertEqual(self.created, 1)
+        with self.assertRaisesRegex(ValueError, "identity changed"):
+            r.wait_for_draft("2.1.0", self.env["GITHUB_SHA"], "42", draft_id=99)
+
     def test_tagged_release(self):
         self.env["FROM_TAG"] = "true"
         for self.tag in (None, "0" * 40):
