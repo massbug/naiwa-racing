@@ -134,7 +134,7 @@ def main():
             and env.get("GITHUB_REF") == "refs/heads/main"
             and env.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
             and env.get("GITHUB_ACTIONS") == "true", "Use the main-branch signing workflow")
-    src = env["GITHUB_SHA"]
+    src = env.get("BUILD_COMMIT") or env["GITHUB_SHA"]
     product = env["PRODUCT"]
     require(product in PRODUCTS and re.fullmatch("[0-9a-f]{40}", src), "Bad product or revision")
     root = Path(env["RUNNER_TEMP"])
@@ -161,7 +161,7 @@ def main():
         temp = Path(tmp)
         with apple_identity(temp, p12, password, identity, team, intermediate) as chain:
             sign(app, chain, identity, team, True)
-            sp.run(["/bin/bash", HERE / "package_dmg.sh", app, dmg], check=True)
+            sp.run(["/bin/bash", HERE / "package_dmg.sh", app, dmg], check=True, timeout=480)
             sign(dmg, chain, identity, team, False)
         key = temp / "AuthKey.p8"
         key.write_text(secret.strip() + "\n")
@@ -186,6 +186,8 @@ def main():
                   signing_certificate_sha1=identity, notarization_id=submission,
                   notarization="Accepted", dmg=dmg.name, sha256=digest(dmg),
                   workflow=env["GITHUB_RUN_ID"])
+    if env.get("BUILD_RUN"):
+        report.update(source_workflow=env["BUILD_RUN"], signing_sha=env["GITHUB_SHA"])
     (result / "receipt.json").write_text(json.dumps(report, indent=2) + "\n")
     (result / "SHA256SUMS.txt").write_text(f"{report['sha256']}  {dmg.name}\n")
     for file in result.iterdir():

@@ -80,11 +80,19 @@ def existing(version, commit, run):
 def prepare(env):
     version, from_tag = parse_version(env["REQUESTED_VERSION"])
     mode = env["MODE"]
-    require(mode in ("build", "release", "verify"), "Unknown action")
+    require(mode in ("build", "release", "verify", "repair"), "Unknown action")
     if mode == "release":
         check_tag(version, env["GITHUB_SHA"], from_tag)
         existing(version, env["GITHUB_SHA"], env["GITHUB_RUN_ID"])
     with open(env["GITHUB_OUTPUT"], "a") as out:
+        if mode == "repair":
+            # No user-selected signing input. Pin both ZIPs and game digest
+            # from a reviewed main-branch export before retrying packaging.
+            pin = json.loads((HERE / "approved-export.json").read_text())
+            require(pin["version"] == version and not from_tag, "No approved export for this version")
+            require(all(re.fullmatch("[0-9a-f]{64}", pin[k]) for k in PRODUCTS + ("game",)),
+                    "Invalid export hash")
+            print("pin=" + json.dumps(pin, separators=(",", ":")), file=out)
         print("version=" + version, file=out)
         print("from_tag=" + str(from_tag).lower(), file=out)
     print(f"{mode} v{version} at {env['GITHUB_SHA']}")

@@ -8,14 +8,18 @@ on:
         type: string
         required: true
       mode:
-        description: 'Publish all platforms, build macOS, or verify an existing release'
+        description: 'Publish, build macOS, verify, or repair signing of a pinned export'
         type: choice
-        options: [release, build, verify]
+        options: [release, build, verify, repair]
         default: release
         required: true
 
 permissions:
   contents: read
+
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 40
 
 concurrency:
   group: milky-rally-macos-${{ inputs.mode }}
@@ -30,8 +34,10 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       from_tag: ${{ steps.version.outputs.from_tag }}
+      pin: ${{ steps.version.outputs.pin }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 5
         with:
           sparse-checkout: production/macos
           persist-credentials: false
@@ -55,6 +61,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 5
         with:
           sparse-checkout: production/macos
           persist-credentials: false
@@ -88,6 +95,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 5
         with:
           sparse-checkout: production/macos
           persist-credentials: false
@@ -100,7 +108,7 @@ jobs:
 
   build:
     needs: prepare
-    if: inputs.mode != 'verify'
+    if: inputs.mode == 'release' || inputs.mode == 'build'
     name: Godot 4.7.2 · test and export
     # Godot exports a universal binary and the M3 cache is precompiled.
     runs-on: macos-26-intel
@@ -112,6 +120,7 @@ jobs:
       game: ${{ steps.seal.outputs.game }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 5
         with:
           persist-credentials: false
       - name: Install verified editor and export template
@@ -154,11 +163,16 @@ jobs:
 
   sign:
     name: Developer ID · ${{ matrix.product }}
-    if: inputs.mode == 'release' && github.ref == 'refs/heads/main' && github.repository == 'massbug/naiwa-racing'
+    if: >-
+      !cancelled() && needs.prepare.result == 'success' &&
+      github.ref == 'refs/heads/main' && github.repository == 'massbug/naiwa-racing' &&
+      ((inputs.mode == 'release' && needs.build.result == 'success') ||
+       (inputs.mode == 'repair' && needs.prepare.outputs.pin != ''))
     needs: [prepare, build]
     environment: macos-signing
     permissions:
       contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix:
@@ -167,8 +181,12 @@ jobs:
     timeout-minutes: 90
     env:
       PRODUCT: ${{ matrix.product }}
+      BUILD_RUN: ${{ fromJSON(needs.prepare.outputs.pin || '{}').run }}
+      BUILD_COMMIT: ${{ fromJSON(needs.prepare.outputs.pin || '{}').commit }}
+      ATTEMPT: ${{ needs.build.outputs.build_attempt || fromJSON(needs.prepare.outputs.pin || '{}').attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 5
         with:
           persist-credentials: false
           sparse-checkout: |
@@ -176,12 +194,14 @@ jobs:
             production/tools
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: export-${{ matrix.product }}-${{ needs.build.outputs.build_attempt }}
+          name: export-${{ matrix.product }}-${{ env.ATTEMPT }}
+          github-token: ${{ github.token }}
+          run-id: ${{ env.BUILD_RUN || github.run_id }}
           path: ${{ runner.temp }}/incoming
           digest-mismatch: error
       - name: Verify same-run archive and obtain Apple intermediate
         env:
-          EXPECTED: ${{ needs.build.outputs[matrix.product] }}
+          EXPECTED: ${{ needs.build.outputs[matrix.product] || fromJSON(needs.prepare.outputs.pin || '{}')[matrix.product] }}
         run: |
           cd "$RUNNER_TEMP"
           echo "$EXPECTED  incoming/$PRODUCT.zip" | shasum -a 256 -c -
@@ -191,7 +211,7 @@ jobs:
       - name: Verify game, sign, notarize, staple and assess the installed application
         env:
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
-          GAME_SHA256: ${{ needs.build.outputs.game }}
+          GAME_SHA256: ${{ needs.build.outputs.game || fromJSON(needs.prepare.outputs.pin || '{}').game }}
           APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
@@ -203,7 +223,7 @@ jobs:
       - name: Keep verified installer and Apple submission receipt
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: NaiwaRacing-macOS-${{ matrix.product }}-${{ needs.build.outputs.build_attempt }}
+          name: NaiwaRacing-macOS-${{ matrix.product }}-${{ env.ATTEMPT }}
           overwrite: true
           path: ${{ runner.temp }}/deliver/
           if-no-files-found: error
@@ -220,6 +240,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 5
         with:
           sparse-checkout: production/macos
           persist-credentials: false

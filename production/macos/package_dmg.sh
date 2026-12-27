@@ -33,23 +33,13 @@ echo '==> Staging DMG contents'
 mkdir -p "$STAGING/.background"
 # Preserve the app's code signature, symlinks, and extended attributes.
 ditto "$APP_INPUT" "$STAGING/奶家国度.app"
-swift - "$STAGING/Applications" <<'SWIFT'
-import Foundation
-import AppKit
-
-let dest = URL(fileURLWithPath: CommandLine.arguments[1])
-let target = URL(fileURLWithPath: "/Applications", isDirectory: true)
-let data = try target.bookmarkData(options: .suitableForBookmarkFile, includingResourceValuesForKeys: nil, relativeTo: nil)
-try URL.writeBookmarkData(data, to: dest)
-let workspace = NSWorkspace.shared
-guard workspace.setIcon(workspace.icon(forFile: target.path), forFile: dest.path, options: []) else {
-    FileHandle.standardError.write(Data("Could not set the Applications alias icon\n".utf8))
-    exit(1)
-}
-SWIFT
+# Finder resolves this on the installed Mac. Avoid AppKit and Swift on a
+# headless signer, where requesting the Applications icon can block forever.
+echo '==> Linking Applications'
+ln -s /Applications "$STAGING/Applications"
 cp "$TOOLS_DIR/installer.png" "$STAGING/.background/background.png"
 cp "$APP_INPUT/Contents/Resources/icon.icns" "$STAGING/.VolumeIcon.icns"
-chmod -R a+rX "$STAGING"
+chmod -R -P a+rX "$STAGING"
 
 echo '==> Writing Finder layout on the read-write DMG'
 hdiutil create -volname '奶家国度' -srcfolder "$STAGING" \
