@@ -7,6 +7,7 @@ render_mode unshaded;
 uniform vec2 telemetry; // speed and energy, each normalised to one
 uniform vec4 accent : source_color;
 uniform bool boosting;
+uniform bool show_energy = true;
 
 const float START = 2.57;
 const float SWEEP = 4.28;
@@ -44,7 +45,7 @@ void fragment(){
 		rgb = mix(rgb,accent.rgb,pointer);
 		alpha = max(alpha,pointer);
 	}
-	if(abs(p.y-70.5)<6. && abs(p.x)<80.){
+	if(show_energy && abs(p.y-70.5)<6. && abs(p.x)<80.){
 		vec2 q = vec2(p.x+77.+(p.y-74.)*.3,p.y-70.5);
 		float idx = clamp(floor(q.x/15.7),0.,9.);
 		q.x -= idx*15.7;

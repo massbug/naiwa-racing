@@ -153,6 +153,8 @@ func set_quality(level:int) -> void:
 func choose(forest:bool) -> void:
     var next:="trail" if forest else "pass"
     if course==next:return
+    for mat in _mats.values():
+        if mat.shader in [WOOD,GRASS]:mat.set_shader_parameter("alpine",not forest)
     # Retain both local visibility bands across menu switches. Rebuilding
     # every MultiMesh buffer when two keys alternate costs a GPU sync.
     if _band:
@@ -203,6 +205,8 @@ func _cells(label:String,sections:Dictionary) -> void:
             var model:String=row[1]
             var entries:Dictionary=batches.get_or_add(cat,{})
             var source:PackedFloat32Array=data.slice(p,p+n*stride).to_float32_array()
+            if label!="trail" and int(k)>=9 and int(k)<=17:
+                preload("res://landscape/snowfield.gd").clear_instances(source,stride>>2)
             if entries.has(model):
                 var combined:PackedFloat32Array=entries[model]
                 combined.append_array(source)

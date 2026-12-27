@@ -1,4 +1,4 @@
-"""Release only the two Apple-accepted macOS exports of one Actions run."""
+"""Release four verified packages from one Actions run."""
 from hashlib import sha256
 import json
 import os
@@ -7,6 +7,8 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
+from portable import ANDROID, WINDOWS, verify_android
 from uuid import UUID
 
 REPO = "massbug/naiwa-racing"
@@ -101,7 +103,7 @@ def filenames():
 
 
 def sums(hashes):
-    return "".join(f"{hashes[name]}  {name}\n" for name in filenames())
+    return "".join(f"{hashes[name]}  {name}\n" for name in sorted(hashes) if name != CHECKSUMS)
 
 
 def verify_pair(root, version, commit, run, expected=None):
@@ -158,6 +160,41 @@ def verify_remote(release, hashes, partial=False):
     return seen
 
 
+def stage(env):
+    version, commit, run = env["VERSION"], env["GITHUB_SHA"], env["GITHUB_RUN_ID"]
+    from_tag = env["FROM_TAG"] == "true"
+    tag = "v" + version
+    check_tag(version, commit, from_tag)
+    if not existing(version, commit, run):
+        body = (HERE / "release.md").read_text().replace("@RUN_ID@", run)
+        body = body.replace("@ASSETS@", f"https://github.com/{REPO}/releases/download/{tag}")
+        gh("release", "create", tag, "--repo", REPO, "--draft", "--target", commit,
+           "--title", "奶家国度", "--notes", body)
+    draft = existing(version, commit, run)
+    require(draft, "Draft not found")
+    print("Upload the signed Android package to the draft for", tag)
+
+
+def signed_apk(version, commit, run, root, expected):
+    # Only accept the signed APK on the draft reserved by this exact run.
+    for attempt in range(41):
+        draft = existing(version, commit, run)
+        require(draft, "Draft not found")
+        asset = next((a for a in draft["assets"] if a["name"] == ANDROID), None)
+        if asset and asset["state"] == "uploaded":
+            break
+        if attempt == 40:
+            raise ValueError("Sign the Android artifact, attach it to this draft and rerun failed jobs")
+        print("Waiting for the locally signed Android package", flush=True)
+        time.sleep(15)
+    path = root / ANDROID
+    with path.open("xb") as target:
+        subprocess.run(["gh", "api", f"repos/{REPO}/releases/assets/{int(asset['id'])}",
+                        "-H", "Accept: application/octet-stream"], stdout=target, check=True)
+    verify_android(path, expected)
+    return draft, digest(path)
+
+
 def publish(env):
     version, commit, run = env["VERSION"], env["GITHUB_SHA"], env["GITHUB_RUN_ID"]
     from_tag = env["FROM_TAG"] == "true"
@@ -168,12 +205,12 @@ def publish(env):
         "signing_certificate_sha1": env["EXPECTED_CERT"].upper(),
     })
     check_tag(version, commit, from_tag)
-    if not existing(version, commit, run):
-        body = (HERE / "release.md").read_text().replace("@RUN_ID@", run)
-        gh("release", "create", tag, "--repo", REPO, "--draft", "--target", commit,
-           "--title", f"奶团飞车 {tag} · 下山见", "--notes", body)
-    draft = existing(version, commit, run)
-    require(draft, "Draft not found")
+    files[WINDOWS] = root / WINDOWS
+    hashes[WINDOWS] = digest(files[WINDOWS])
+    require(hashes[WINDOWS] == env["WINDOWS_SHA256"], "Windows archive mismatch")
+    draft, hashes[ANDROID] = signed_apk(version, commit, run, root, env["ANDROID_PAYLOAD"])
+    files[CHECKSUMS].write_bytes(sums(hashes).encode("ascii"))
+    hashes[CHECKSUMS] = digest(files[CHECKSUMS])
     present = verify_remote(draft, hashes, partial=True)
     for name, path in files.items():
         if name not in present:
@@ -208,9 +245,17 @@ def audit(version):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         # Verify public downloads independently of GitHub's own metadata.
-        gh("release", "download", "v" + version, "--repo", REPO, "--dir", str(root),
-           "--pattern", "NaiwaRacing-macOS-*.dmg", "--pattern", CHECKSUMS)
-        hashes = {name: digest(root / name) for name in [*filenames(), CHECKSUMS]}
+        names = [*filenames(), WINDOWS, ANDROID, CHECKSUMS]
+        if version == "2.0.0":
+            # The first release gained extra attachments after its Mac-only manifest.
+            names = [*filenames(), CHECKSUMS]
+            live = {**live, "assets": [a for a in live["assets"] if a["name"] in names]}
+        for name in names:
+            gh("release", "download", "v" + version, "--repo", REPO, "--dir", str(root),
+               "--pattern", name)
+        hashes = {name: digest(root / name) for name in names}
+        if ANDROID in names:
+            print("Verified downloads for Windows and Android.")
         require((root / CHECKSUMS).read_text() == sums(hashes), "Public checksums do not match")
         verify_remote(live, hashes)
         artifacts = api(f"actions/runs/{run}/artifacts?per_page=100")["artifacts"]
@@ -222,7 +267,7 @@ def audit(version):
                 gh("run", "download", run, "--repo", REPO, "--dir", str(root / product),
                    "--name", f"NaiwaRacing-macOS-{product}-{max(pairs)}")
             _, original = verify_pair(root, version, commit, run)
-            require(hashes == original, "Public DMGs differ from the signing job")
+            require(all(hashes[n] == original[n] for n in filenames()), "Public DMGs differ from the signing job")
             print("Both Apple receipts and both original signing artifacts match the release.")
         else:
             print("Signing artifacts unavailable. Checked public files and source tag only.")
@@ -238,9 +283,11 @@ if __name__ == "__main__":
         prepare(env)
     else:
         require(re.fullmatch(VERSION, env["VERSION"]), "Invalid version")
-        if sys.argv[1:] == ["publish"]:
+        if sys.argv[1:] == ["stage"]:
+            stage(env)
+        elif sys.argv[1:] == ["publish"]:
             publish(env)
         elif sys.argv[1:] == ["audit"]:
             audit(env["VERSION"])
         else:
-            raise ValueError("Choose prepare, publish or audit")
+            raise ValueError("Choose prepare, stage, publish or audit")

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="256" viewBox="0 0 512 256">
+  <!-- The chevrons and star also appear on the two in-world cap meshes. -->
+  <g transform="translate(128 128)">
+    <circle r="114" fill="#101619"/>
+    <circle r="103" fill="#ff9845"/>
+    <circle r="88" fill="#161715" stroke="#ffe3b0" stroke-width="5"/>
+    <path fill="#ffaf50" d="M-63-52H-30L7 0-30 52H-63L-26 0ZM-10-52H23L60 0 23 52H-10L27 0Z"/>
+  </g>
+  <g transform="translate(384 128)">
+    <circle r="114" fill="#101619"/>
+    <circle r="102" fill="#174975" stroke="#86ecf5" stroke-width="11"/>
+    <path fill="#ffe3b0" d="M0-77 24-33 73-24 40 13 45 62 0 42-45 62-40 13-73-24-24-33Z"/>
+  </g>
+</svg>

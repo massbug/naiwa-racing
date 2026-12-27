@@ -42,7 +42,7 @@ func _controls()->Dictionary:
 
 func row(phase:int):
  var c=app.game.me
- return [Time.get_ticks_usec(),phase,c.s,c.u,c.v,app.camera.mode,int(c.alt),int(c.air),
+ return [Time.get_ticks_usec(),phase,app.game.distance(c),c.u,c.v,app.camera.mode,int(c.alt),int(c.air),
   RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
   RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
   root.scaling_3d_scale,RenderingServer.viewport_get_measured_render_time_cpu(viewport_id),
@@ -59,7 +59,7 @@ func lap(case:Dictionary):
  var label=String(case.get("name","sample")).validate_filename()
  var level=int(case.get("level",1))
  var trail=bool(case.get("trail",false))
- var length=float(case.get("length",2400.))
+ var length=float(case.get("length",app.Race.L*app.Race.Run.LAPS))
  var cam=int(case.get("cam",2 if trail else 0))
  var frames=[]
  var stat={"configuration":case,"godot":version,"size":str(root.size),"audio":AudioServer.get_driver_name(),"gpu":RenderingServer.get_video_adapter_name(),"vsync":DisplayServer.window_get_vsync_mode(),"user_driver":OS.get_name(),"max_fps":Engine.max_fps,"video":Engine.get_write_movie_path(),"test_begin_ms":Time.get_ticks_msec()}
@@ -104,7 +104,7 @@ func lap(case:Dictionary):
   if app.state!="race":break
   frames.append(row(int(app.count<=0.)))
   if i==0:_mark("grid "+label)
-  if app.game.me.s>=length:break
+  if app.game.distance(app.game.me)>=length:break
   if i%600==0 and i>0:print("TRACE ",label," s=",int(app.game.me.s)," frames=",i," wall=",Time.get_ticks_msec())
  stat.end_ms=Time.get_ticks_msec()
  stat.adaptation=app.budget.history.duplicate(true)
@@ -112,7 +112,7 @@ func lap(case:Dictionary):
  stat.retired=app.game.me.out
  stat.jumps=app.game.me.flights
  stat.gate=app.game.me.usedTunnel
- stat.distance=app.game.me.s
+ stat.distance=app.game.distance(app.game.me)
  stat.rank=app.game.rank
  stat.count=frames.size()
  stat.time=app.game.time

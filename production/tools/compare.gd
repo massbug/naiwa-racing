@@ -26,7 +26,7 @@ func mark(label):
   # These stills use the baseline transform, not the running camera.
   # Sample its illumination explicitly. Transient motion is assessed in the films.
   if "shutter" in app and app.shutter:
-   var disk=app.Shutter.light(cam,app.stage.sun.light_energy,app.stage.last_tint)
+   var disk=app.Shutter.light(cam,app.stage.sun.light_energy,app.stage.last_tint,app.stage.to_sun)
    app.shutter.update(.0,false,.0,false,.0,.0,Vector2(.5,.5),level,disk)
  else:
   poses[label]=original

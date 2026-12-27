@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>奶家国度</title>
+<link rel="icon" href="crest.svg">
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--orange:#ff743b;--mint:#6dffd9;--paper:#fffaf0;--muted:#afc2ce;--line:#344b59}
+body{background:#0c1822;color:var(--paper);font:16px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;min-height:100vh}
+header,main,footer{width:min(1280px,91%);margin:auto}
+header,nav,.word,footer,.bar,.files,.action{display:flex;align-items:center}
+header,footer,.bar{justify-content:space-between}
+header{padding:32px 0 28px;border-bottom:1px solid var(--line)}
+a{color:inherit;text-decoration:none}
+a:focus-visible,button:focus-visible,video:focus-visible{outline:3px solid var(--mint);outline-offset:4px}
+.word{gap:15px}
+h1,h2,p{margin:0}
+h1,h2{font-weight:950;transform:skewX(-10deg);letter-spacing:-.04em;line-height:1.2}
+h1{font-size:clamp(30px,3.8vw,53px);text-shadow:2px 3px 0 #b3431c}
+.word img{width:clamp(44px,5vw,72px)}
+nav,.files{gap:20px;font-weight:650}
+nav a{display:inline-flex;gap:9px;align-items:center}
+nav svg{color:var(--orange)}
+nav a:hover,.files a:hover,footer a:hover{color:var(--mint)}
+main{display:grid;grid-template-columns:1.85fr 1fr;gap:clamp(28px,4vw,68px);padding:clamp(30px,5vw,65px) 0}
+section{min-width:0}
+.bar{margin-bottom:21px;gap:12px}
+h2{font-size:clamp(23px,2.1vw,31px)}
+h2:before{display:inline-block;content:"";width:7px;height:.78em;background:var(--orange);box-shadow:11px 0 0 var(--orange);transform:skew(-15deg);margin:0 25px 0 5px}
+small,.meta,.fact,footer{color:var(--muted);font-size:13px}
+.meta{font-variant-numeric:tabular-nums;font-weight:700}
+.screen{position:relative;background:#060b11;border-bottom:4px solid var(--orange)}
+video{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
+.play{border:none;background:linear-gradient(transparent 49%,#051322aa);position:absolute;inset:0;cursor:pointer;color:var(--paper);display:flex;align-items:flex-end;padding:5%}
+.play[hidden]{display:none}
+.play span{display:flex;align-items:center;gap:11px;transform:skew(-10deg);background:var(--orange);padding:11px 21px;font:bold 18px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:#081721}
+.play:hover span{background:var(--mint)}
+.files{margin-top:16px;font-size:14px;flex-wrap:wrap;gap:12px 24px}
+.files a{border-bottom:1px solid #738b96;padding-bottom:3px}
+.action{background:#162a37;border-inline-start:4px solid #38515e;gap:17px;padding:17px 18px;margin-bottom:9px;min-height:85px;transition:background .16s}
+.action:hover{border-color:var(--mint);background:#203b48}
+.action strong{font-size:18px}
+.action small{display:block;margin-top:2px}
+.action>svg{width:27px;height:30px;flex-shrink:0}
+.action .arrow{margin-left:auto;color:var(--mint);width:21px}
+.fact{margin:14px 0 0;line-height:1.8}
+footer{border-top:1px solid var(--line);padding:22px 0 36px;gap:12px;flex-wrap:wrap}
+footer a{color:var(--paper);border-bottom:1px solid var(--line)}
+@media(max-width:1000px){main{grid-template-columns:1fr;gap:40px}.choices{display:grid;grid-template-columns:1fr 1fr;column-gap:10px}header,main,footer{max-width:760px}}
+@media(max-width:620px){header{padding:22px 0 18px}.choices{display:block}.word{gap:9px}nav a{font-size:14px;gap:5px}.files{gap:16px}.play span{font-size:16px;padding:8px 15px}.bar{margin-bottom:15px}}
+</style>
+</head>
+<body>
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+<symbol id="down" viewBox="0 0 24 24"><path d="M12 2v14m-6-6 6 6 6-6M3 16v5h18v-5" fill="none" stroke="currentColor" stroke-width="2.2"/></symbol>
+<symbol id="mac" viewBox="0 0 30 30"><path d="M2 4h26v17H2zM9 26h12m-6-5v5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 16h24v4H3z" fill="currentColor"/></symbol>
+<symbol id="windows" viewBox="0 0 28 28"><path d="M1 4L12 2.5V13H1ZM14 2.2 27 0v13H14ZM1 15h11v10.5L1 24ZM14 15h13v13l-13-2.1Z" fill="currentColor"/></symbol>
+<symbol id="android" viewBox="0 0 32 32"><path d="M8 10 5 5m19 5 3-5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M1 24a15 15 0 0 1 30 0z" fill="currentColor"/><circle cx="9" cy="18" r="1.6" fill="#162a37"/><circle cx="23" cy="18" r="1.6" fill="#162a37"/></symbol>
+</svg>
+<header>
+<div class="word"><img alt="" src="crest.svg"><h1>奶家国度</h1></div>
+<nav><a href="雪线电台.html"><svg viewBox="0 0 25 23" height="22" width="24" aria-hidden="true"><path d="M2 9v6m5-10v14m5-18v22m5-17v12m5-9v6" stroke="currentColor" stroke-width="2.8"/></svg>雪线电台</a></nav>
+</header>
+<main>
+<section>
+<div class="bar"><h2>宣传片</h2><span class="meta">00:54　1080p / 60 FPS</span></div>
+<div class="screen">
+<video id="movie" preload="none" playsinline controls poster="预览.jpg" src="奶鼠冲刺/高清版/奶家国度.mp4" aria-label="奶家国度"></video>
+<button class="play" id="play" hidden><span><svg width="17" height="18" viewBox="0 0 17 18" aria-hidden="true"><path fill="currentColor" d="M2 1v16l14-8Z"/></svg>播放</span></button>
+</div>
+<div class="files"><a href="奶鼠冲刺/高清版/奶家国度.mp4" download>下载高清版</a><a href="奶鼠冲刺/转发版/奶家国度.mp4" download>下载转发版</a><a href="奶家国度.png" download>下载封面</a></div>
+</section>
+<section>
+<div class="bar"><h2>下载游戏</h2><span class="meta">本地测试版</span></div>
+<div class="choices">
+<a class="action" href="安装包/NaiwaRacing-macOS-m3.dmg" download><svg><use href="#mac"/></svg><div><strong>macOS · M3</strong><small>macOS 26 · 预编译着色器 · DMG</small></div><svg class="arrow"><use href="#down"/></svg></a>
+<a class="action" href="安装包/NaiwaRacing-macOS-universal.dmg" download><svg><use href="#mac"/></svg><div><strong>macOS 通用版</strong><small>Apple Silicon / Intel · DMG</small></div><svg class="arrow"><use href="#down"/></svg></a>
+<a class="action" href="安装包/NaiwaRacing-Windows-x86_64.zip" download><svg><use href="#windows"/></svg><div><strong>Windows</strong><small>x86-64 · ZIP</small></div><svg class="arrow"><use href="#down"/></svg></a>
+<a class="action" href="安装包/NaiwaRacing.apk" download><svg><use href="#android"/></svg><div><strong>Android</strong><small>ARM64 · 调试签名 · APK</small></div><svg class="arrow"><use href="#down"/></svg></a>
+</div>
+<p class="fact">Mac 版使用本地签名，未经 Apple 公证。Windows 版请完整解压，保留同目录中的 EXE 和 PCK 文件。</p>
+</section>
+</main>
+<footer><a href="安装包/SHA256SUMS.txt" download>下载 SHA-256 校验文件</a><a href="高清版/奶家国度.mp4">观看 60 秒版</a></footer>
+<script>
+const movie=document.getElementById('movie'), button=document.getElementById('play');
+movie.controls=false;
+button.hidden=false;
+button.onclick=async()=>{button.hidden=true;movie.controls=true;try{await movie.play()}catch(e){movie.controls=true}};
+movie.onended=()=>{movie.controls=false;button.hidden=false};
+</script>
+</body>
+</html>

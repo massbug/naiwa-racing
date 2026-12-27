@@ -30,9 +30,7 @@ let art = NSImage(contentsOfFile: "ui/summit.jpg")!
 art.draw(in: NSRect(x: 0, y: 170, width: 660, height: 371.25))
 NSGradient(starting: .clear, ending: ink.withAlphaComponent(0.82))!.draw(
     in: NSRect(x: 0, y: 331, width: 660, height: 109), angle: 90)
-label("奶团飞车", 26, 388, 28, .heavy, .white, 1)
-label("MILKY RALLY", 159, 395, 13, .black, orange, 1)
-label("下山见", 566, 394, 16, .bold, .white, 3)
+label("奶家国度", 26, 388, 28, .heavy, .white, 1)
 NSGraphicsContext.restoreGraphicsState()
 orange.setFill()
 for offset in [0.0, 17.0, 34.0] {
@@ -46,7 +44,7 @@ for offset in [0.0, 17.0, 34.0] {
 }
 NSColor.black.withAlphaComponent(0.10).setFill()
 NSRect(x: 26, y: 52, width: 608, height: 0.6).fill()
-label("将「奶团飞车」拖到「应用程序」中完成安装", 330, 17, 14, .semibold, ink, 0.4, center: true)
+label("将「奶家国度」拖到「应用程序」中完成安装", 330, 17, 14, .semibold, ink, 0.4, center: true)
 context.flushGraphics()
 NSGraphicsContext.restoreGraphicsState()
 let output = URL(fileURLWithPath: "production/macos/installer.png")

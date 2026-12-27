@@ -54,7 +54,7 @@ def render(root,items,dest,wav,crf,preset,threads):
  enc=['ffmpeg','-hide_banner','-nostdin','-loglevel','error','-y','-f','rawvideo','-pixel_format','bgr24','-video_size','1920x1080','-framerate','60','-i','pipe:0','-i',str(wav),'-map','0:v:0','-map','1:a:0','-vf',vf,'-filter_threads','2',
   '-codec:v','libx264','-threads',str(threads),'-preset',preset,'-crf',str(crf),'-g','120','-tag:v','avc1','-profile:v','high','-level:v','4.2',
   '-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-color_range','tv','-video_track_timescale','60000','-movie_timescale','60000',
-  '-metadata','title=奶团飞车 · 下山见','-metadata','comment=Game, in-game exhibition and promotional camera work rendered in Godot 4.7.2 on Apple M3. See the accompanying cut sheet.',
+  '-metadata','title=奶蛙飞车 · 下山见','-metadata','comment=Game, in-game exhibition and promotional camera work rendered in Godot 4.7.2 on Apple M3. See the accompanying cut sheet.',
   '-codec:a','aac','-b:a','320k','-ar','48000','-movflags','+faststart',str(work)]
  start=time.monotonic()
  sample=[]

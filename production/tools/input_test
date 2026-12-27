@@ -5,13 +5,13 @@ tmp_root=${TMPDIR:-/tmp}
 home_dir=$(mktemp -d "${tmp_root:A}/naiwa-input.XXXXXXXX")
 # Only copy shader files. Reuse the editor cache if one exists. Save data,
 # configuration and log files never enter or leave the disposable profile.
-editor_cache="$HOME/Library/Application Support/Godot/app_userdata/奶团飞车/shader_cache"
+editor_cache="$HOME/Library/Application Support/Godot/app_userdata/奶蛙飞车/shader_cache"
 if [[ -d "$editor_cache" && -z ${NAIWA_INPUT_CACHE+x} ]];then
  NAIWA_INPUT_CACHE=$editor_cache
 fi
 export NAIWA_TEST_HOME="$home_dir" HOME="$home_dir" CFFIXED_USER_HOME="$home_dir"
 trap '[[ "$home_dir" == */naiwa-input.???????? ]] && rm -rf -- "$home_dir"' EXIT
-data_dir="$HOME/Library/Application Support/Godot/app_userdata/奶团飞车"
+data_dir="$HOME/Library/Application Support/Godot/app_userdata/奶蛙飞车"
 mkdir -p "$data_dir/shader_cache" "$HOME/Library/Logs"
 if [[ -n ${NAIWA_INPUT_CACHE:-} ]];then
   [[ -d "$NAIWA_INPUT_CACHE" && "${NAIWA_INPUT_CACHE:t}" == shader_cache ]]

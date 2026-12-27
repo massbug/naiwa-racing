@@ -16,9 +16,9 @@ from metal_catalog import (DIRECTORY, Zstd, assemble, at, catalog, ensure, load,
 
 PROFILE = HERE / "godot-4.7.2-apple9.tar.xz"
 NAME = re.compile(r"[a-zA-Z0-9_]+/[0-9a-f]{64}/[0-9a-f]{40}\.metal\.cache")
-PROFILE_HASH = "be87fe376b60d04c08bf02d2179dd7b566824d8acd29a84d16352525a4bae2de"
-GROUPS = 150
-COUNT = 1429
+PROFILE_HASH = "269063db55ac08721026e7a3f4bb6e71ff639b6efe85a563bc7ba3aef2821d9d"
+GROUPS = 168
+COUNT = 1694
 
 
 def transcode(zstd, group, compress):

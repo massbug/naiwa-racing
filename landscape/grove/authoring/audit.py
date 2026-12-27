@@ -5,6 +5,7 @@ import math,struct,zlib,json
 from collections import defaultdict
 import numpy as np
 from terrain import Ground,OUT
+from easement import TREES,easement
 from scipy.spatial import cKDTree
 
 def unpack(name):
@@ -60,6 +61,7 @@ def audit(name):
             print('origin',cat,key,bad_origin.sum(), np.max(y))
             violations.append('origin')
         if name=='pass':
+            if cat in TREES and easement(p).any():violations.append('lift')
             portal=(p[:,2]<-1750.61)&(p[:,2]>-2293.45)&(np.abs(p[:,0]-23.7629)<5.8)
             if np.any(portal):
                 print('portal',cat,key,portal.sum())

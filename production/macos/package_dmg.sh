@@ -32,7 +32,7 @@ trap 'exit 143' TERM
 echo '==> Staging DMG contents'
 mkdir -p "$STAGING/.background"
 # Preserve the app's code signature, symlinks, and extended attributes.
-ditto "$APP_INPUT" "$STAGING/奶团飞车.app"
+ditto "$APP_INPUT" "$STAGING/奶家国度.app"
 swift - "$STAGING/Applications" <<'SWIFT'
 import Foundation
 import AppKit
@@ -52,7 +52,7 @@ cp "$APP_INPUT/Contents/Resources/icon.icns" "$STAGING/.VolumeIcon.icns"
 chmod -R a+rX "$STAGING"
 
 echo '==> Writing Finder layout on the read-write DMG'
-hdiutil create -volname 'Milky Rally' -srcfolder "$STAGING" \
+hdiutil create -volname '奶家国度' -srcfolder "$STAGING" \
   -format UDRW -fs HFS+ -ov "$RW_DMG" >/dev/null
 mkdir "$RW_MOUNT"
 hdiutil attach "$RW_DMG" -readwrite -noverify -nobrowse -noautoopen -mountpoint "$RW_MOUNT" -quiet

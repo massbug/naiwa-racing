@@ -129,7 +129,7 @@ func reset():
 func advance(r):
  for c in r.cars:
   var id:int=c.idx
-  var on:bool=c.out and not c.off and absf(r.me.s-c.s)<106. and (not c.bot or c.retire_age<5.3)
+  var on:bool=c.lap==r.me.lap and c.out and not c.off and absf(r.me.s-c.s)<106. and (not c.bot or c.retire_age<5.3)
   if clusters[id].visible!=on:
    clusters[id].visible=on
    age_cache[id]=-1.

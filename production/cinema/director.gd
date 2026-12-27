@@ -105,7 +105,7 @@ func _move(phase:float,dt:float,ready:bool):
  app.grade.set_shader_parameter("flow",Vector2.ZERO)
  app.grade.set_shader_parameter("impulse",.0)
  if app.shutter:
-  var disk=app.Shutter.light(camera,app.stage.sun.light_energy,app.stage.last_tint)
+  var disk=app.Shutter.light(camera,app.stage.sun.light_energy,app.stage.last_tint,app.stage.to_sun)
   var motion=not ready and speed>10. and style not in ["detail","home","wild"]
   app.shutter.update(dt,motion,clampf(speed/42.,0.,1.),false,.0,.0,Vector2(.5,.46),0,disk)
 

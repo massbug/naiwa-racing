@@ -1,14 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
- <defs>
-  <linearGradient id="bg" x1="0" y1="0" x2="0.9" y2="1">
-   <stop stop-color="#303733"/><stop offset="1" stop-color="#0A0E10"/>
-  </linearGradient>
-  <linearGradient id="sun" x1="0" y1="0" x2="0.8" y2="1">
-   <stop stop-color="#FFD184"/><stop offset="1" stop-color="#FE7137"/>
-  </linearGradient>
- </defs>
- <rect x="28" y="28" width="456" height="456" rx="105" fill="url(#bg)" stroke="#3f4647" stroke-width="5"/>
- <path d="M90 331L222 157L258 206L312 124L429 314L319 214L244 289L220 252L132 331Z" fill="#F4F0E6"/>
- <path d="M243 362L393 209L429 262L330 362Z M122 362L212 251L237 283L184 362Z" fill="url(#sun)"/>
- <path d="M200 362L321 230L351 226L232 362Z" fill="#ff884d"/>
+<svg viewBox="0 0 512 512" width="512" height="512" xmlns="http://www.w3.org/2000/svg">
+<defs>
+ <linearGradient id="asphalt" x1="0" y1="0" x2=".92" y2="1">
+  <stop stop-color="#343a39"/><stop offset=".56" stop-color="#161d20"/><stop offset="1" stop-color="#090d10"/>
+ </linearGradient>
+ <linearGradient id="sun" x1=".28" y1="0" x2=".73" y2="1">
+  <stop stop-color="#ffcb82"/><stop offset="1" stop-color="#ff6f30"/>
+ </linearGradient>
+</defs>
+<rect x="28" y="28" width="456" height="456" rx="105" fill="url(#asphalt)" stroke="#41484a" stroke-width="4"/><g transform="translate(256 249) scale(1.0000) translate(-170 -119)">
+  <path fill="#fffdf7" d="M0 207 132 33 168 82 222 0 339 190 229 90 154 165 130 128 42 207Z"/>
+  <path fill="url(#sun)" d="M153 238 303 85 339 138 240 238ZM32 238 122 127 147 159 94 238ZM110 238 231 106 261 102 142 238Z"/>
+</g>
 </svg>

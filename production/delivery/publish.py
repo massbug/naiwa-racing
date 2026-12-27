@@ -3,15 +3,25 @@ from collect import *
 from profiles import profiles
 from frame_guide import guide
 
+def asset(root, name):
+ # Previously signed deliveries keep their original filenames and checksums.
+ current = root / name
+ if current.is_file() or '奶家国度' not in name:
+  return current
+ legacy = {'影片/00-奶家国度.mp4':'影片/00-奶蛙飞车-下山见.mp4',
+           '影片/配乐-奶家国度.wav':'影片/配乐-下山见.wav'}
+ previous = root / legacy.get(name, name.replace('奶家国度','奶蛙飞车'))
+ return previous if previous.is_file() else current
+
 def verify_installers(root):
  releases=[]
- for product,relative in [('m3','奶团飞车-macOS26-M3'),('universal','工程/奶团飞车-macOS通用')]:
+ for product,relative in [('m3','奶家国度-macOS26-M3'),('universal','工程/奶家国度-macOS通用')]:
   report=read(root/'核验'/'签名'/(product+'.json'))
   assert report['repository']=='massbug/naiwa-racing' and report['product']==product
   assert report['notarization']=='Accepted' and report['notarization_id']
-  assert (root/(relative+'.zip')).is_file()
+  assert asset(root,relative+'.zip').is_file()
   digest=hashlib.sha256()
-  with (root/(relative+'.dmg')).open('rb') as f:
+  with asset(root,relative+'.dmg').open('rb') as f:
    for block in iter(lambda:f.read(1024*1024),b''):digest.update(block)
   assert digest.hexdigest()==report['sha256'],relative
   releases.append(report)
@@ -36,7 +46,7 @@ def publish(d,preview):
   stills[key]=read(p)
  movies=[]
  for n,(tag,filename,title,mode,desc,image) in enumerate(FILMS):
-  file=r/'影片'/(filename+'.mp4')
+  file=asset(r,'影片/'+filename+'.mp4')
   if preview and n and not (d/'movie'/tag/'encode.json').is_file():
    continue
   if image.startswith('@'):
@@ -78,8 +88,12 @@ def publish(d,preview):
   assert len(twin['timeline'])==9 and sum(c['count'] for c in twin['timeline'])==twin['count']
  doc=dict(pairs=read(index/'同机位.json'),stills=stills,movies=movies,reports=reports,twin=twin,response=response)
  if not preview:
-  for v in ['工程/奶团飞车-Godot源码.zip','工程/奶团飞车-Godot快速导入.zip','建模/奶团飞车-Blender工坊.zip','影片/镜头表.md','工程/地貌与路面制作素材.zip','开始这里.md','性能与验收.md',reports[0]['link']]:assert (r/v).is_file(),v
- html=(HERE/'index.html').read_text().replace('/*DATA*/{}',json.dumps(doc,ensure_ascii=False,separators=(',',':')))
+  for v in ['工程/奶家国度-Godot源码.zip','工程/奶家国度-Godot快速导入.zip','建模/奶家国度-Blender工坊.zip','影片/镜头表.md','工程/地貌与路面制作素材.zip','开始这里.md','性能与验收.md',reports[0]['link']]:assert asset(r,v).is_file(),v
+ html=(HERE/'index.html').read_text()
+ for href in re.findall(r'href="([^"]*奶家国度[^"]*)"',html):
+  source=asset(r,href).relative_to(r).as_posix()
+  html=html.replace('href="'+href+'"','href="'+source+'"')
+ html=html.replace('/*DATA*/{}',json.dumps(doc,ensure_ascii=False,separators=(',',':')))
  (dest/'index.html').write_text(html)
  print('A/B',len(doc['pairs']),'gallery',sum(map(len,stills.values())),'movies',len(movies),'profiles',len(stats),'preview',preview)
 if __name__=='__main__':

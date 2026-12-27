@@ -27,13 +27,14 @@ func run():
     c.u=sin(s*.036+c.idx)*(1.8 if phase==1 else (2.7 if phase==2 else 4.43))
     c.steer=sin(s*.117)*.46
     c.slide=sin(s*.061)*.19
+    c.yaw=c.steer*.17+c.slide*.32
     c.height=road.takeoff(s)
     c.slope=atan2(road.takeoff(s+.1)-road.takeoff(s-.1),.2)
     if c.slope<-.1:continue
     Ground._fit(road,c)
     var rot=road.rotation(s,c.alt)
     model.position=road.pose(s,c.u,c.alt,c.height+c.contact_heave)
-    model.rotation=Vector3(rot.x+c.slope+c.contact_pitch,rot.y-c.steer*.17-c.slide*.32,c.contact_roll)
+    model.rotation=Vector3(rot.x+c.slope+c.contact_pitch,rot.y-c.yaw,c.contact_roll)
     if k%157==1:model.update_car(c,s/37.,1./60.)
     for j in 4:
      var patch=Vector3(footprint[0 if j<2 else 2]*(1. if j%2==0 else -1.),c.hub[j],footprint[1 if j<2 else 3])

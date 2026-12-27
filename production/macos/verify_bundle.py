@@ -7,11 +7,13 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from metal_profile import COUNT, GROUPS
 from metal_catalog import DIRECTORY, catalog, ensure, load, variants, valid
 
-APP = "奶团飞车"
+APP = "奶家国度"
+EXECUTABLE = "奶蛙飞车"
 PRODUCTS = ("universal", "m3")
-FILES = {"Info.plist", "PkgInfo", "MacOS/" + APP, "Resources/" + APP + ".pck",
+FILES = {"Info.plist", "PkgInfo", "MacOS/" + EXECUTABLE, "Resources/" + EXECUTABLE + ".pck",
          "Resources/icon.icns", "Resources/PrivacyInfo.xcprivacy", "_CodeSignature/CodeResources"}
 
 
@@ -32,13 +34,14 @@ def verify(app, product):
            {"Contents/" + f for f in FILES}, "Unexpected application contents")
     info = plistlib.loads((check / "Info.plist").read_bytes())
     ensure(info["CFBundleIdentifier"] == "com.naiwa.racing" and
-           info["CFBundleExecutable"] == APP and info["CFBundlePackageType"] == "APPL")
-    cpu = subprocess.check_output(["lipo", "-archs", check / "MacOS" / APP], text=True).split()
+           info["CFBundleName"] == APP and info["CFBundleDisplayName"] == APP and
+           info["CFBundleExecutable"] == EXECUTABLE and info["CFBundlePackageType"] == "APPL")
+    cpu = subprocess.check_output(["lipo", "-archs", check / "MacOS" / EXECUTABLE], text=True).split()
     minimum = info["LSMinimumSystemVersionByArchitecture"]
     expected = {"arm64": 26, "x86_64": 26} if product == "m3" else {"arm64": 13, "x86_64": 11}
     ensure(set(cpu) == set(expected) and all(float(minimum[k]) == v for k, v in expected.items()),
            "Wrong architecture or platform")
-    pack = check / "Resources" / (APP + ".pck")
+    pack = check / "Resources" / (EXECUTABLE + ".pck")
     entries = catalog(pack)[0]
     ensure({"project.binary", "rally.tscn.remap", "launch.tscn.remap",
             "runtime/main.gdc", "ui/summit.ogg.import"} <= entries.keys(), "Wrong game")
@@ -55,7 +58,7 @@ def verify(app, product):
             else:
                 signature.update(key.encode("utf8") + b"\0" + hashlib.sha256(data).digest())
                 files += 1
-    ensure((groups, count) == ((150, 1429) if product == "m3" else (0, 0)), "Wrong Metal profile")
+    ensure((groups, count) == ((GROUPS, COUNT) if product == "m3" else (0, 0)), "Wrong Metal profile")
     subprocess.run(["codesign", "--verify", "--strict", "--all-architectures", app], check=True)
     return {"game_sha256": signature.hexdigest(), "game_files": files,
             "version": info["CFBundleShortVersionString"], "build": info["CFBundleVersion"],

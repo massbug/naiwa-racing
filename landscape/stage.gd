@@ -9,13 +9,18 @@ const PROPS=preload("res://landscape/props.gdshader")
 const PLANTS=preload("res://landscape/canopy.gdshader")
 const SKY=preload("res://landscape/distance.gdshader")
 const DIR="res://landscape/"
+const Snowfield=preload("res://landscape/snowfield.gd")
+var descent:Snowfield
 var atlas: Dictionary
 var env:=Environment.new()
 var sun:DirectionalLight3D
+var to_sun:=Vector3(-.88,.79,-.66).normalized()
 var sky_mat:=ShaderMaterial.new()
 var mats: Dictionary={}
 var textures: Dictionary={}
 var blocks: Dictionary={}
+var band_begin:=INF
+var band_end:=-INF
 var gates: Array=[]
 var course: String=""
 var quality=1
@@ -32,12 +37,17 @@ var massif:Node3D
 var features:Node3D
 var gallery:Node3D
 var benches:Node3D
+var sheltered:Array[Node3D]=[]
 var scale_target:=1.
 var warm_list:Array=[]
 var applied_level:=-1
 var arrival:Dictionary={}
 
 func _ready():
+ # Export previews may instantiate an @tool stage without ever entering
+ # the tree. Allocate this child only when the stage can take ownership.
+ descent=Snowfield.new()
+ add_child(descent)
  atlas=JSON.parse_string(FileAccess.get_file_as_string(DIR+"routes/atlas.json"))
  var world:=WorldEnvironment.new()
  world.environment=env
@@ -57,9 +67,9 @@ func _ready():
  env.ambient_light_energy=1.12
  env.tonemap_mode=Environment.TONE_MAPPER_AGX
  env.tonemap_exposure=1.14
- env.tonemap_agx_contrast=1.25
+ env.tonemap_agx_contrast=1.32
  env.adjustment_enabled=true
- env.adjustment_saturation=1.025
+ env.adjustment_saturation=1.13
  env.ssao_radius=.69
  env.ssao_intensity=2.5
  env.ssao_power=1.46
@@ -68,9 +78,10 @@ func _ready():
  env.ssil_intensity=.83
  env.ssr_max_steps=44
  env.glow_bloom=0.
- env.glow_hdr_threshold=2.2
- env.glow_intensity=.16
- env.glow_strength=.56
+ env.glow_hdr_threshold=1.52
+ env.glow_intensity=.28
+ env.glow_strength=.66
+ env.glow_blend_mode=Environment.GLOW_BLEND_MODE_ADDITIVE
  env.fog_enabled=true
  env.fog_sky_affect=.0
  env.fog_light_color=Color("a6bccb")
@@ -78,14 +89,14 @@ func _ready():
  env.fog_sun_scatter=.095
  env.fog_density=.00105
  env.volumetric_fog_length=92.
- env.volumetric_fog_anisotropy=.56
- env.volumetric_fog_temporal_reprojection_amount=.77
- env.volumetric_fog_albedo=Color("f4f6f4")
- env.volumetric_fog_ambient_inject=.43
- env.volumetric_fog_sky_affect=.38
+ env.volumetric_fog_anisotropy=.16
+ env.volumetric_fog_temporal_reprojection_amount=.71
+ env.volumetric_fog_albedo=Color("f5fafe")
+ env.volumetric_fog_ambient_inject=.32
+ env.volumetric_fog_sky_affect=.94
  sun=DirectionalLight3D.new()
  add_child(sun)
- sun.position=Vector3(-.86,.77,-.37)*50.
+ sun.position=to_sun*50.
  sun.look_at(Vector3.ZERO)
  sun.light_color=Color("ffebd4")
  sun.light_energy=3.32
@@ -126,10 +137,11 @@ func set_quality(level:int):
  env.ssao_enabled=quality!=2
  env.ssil_enabled=ultra
  env.ssr_enabled=ultra
- env.volumetric_fog_enabled=ultra
- env.glow_enabled=ultra
- sun.directional_shadow_blend_splits=ultra
- sun.directional_shadow_max_distance=[112.,83.,62.][level]
+ var scatter:=ultra or (balanced and not OS.has_feature("mobile"))
+ env.volumetric_fog_enabled=scatter
+ env.glow_enabled=scatter
+ sun.directional_shadow_blend_splits=ultra or balanced
+ sun.directional_shadow_max_distance=[124.,91.,62.][level]
  sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if ultra else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
  sun.directional_shadow_split_1=.082 if ultra else (.268 if balanced else .314)
  sun.shadow_blur=1.06 if ultra else .92
@@ -142,7 +154,9 @@ func set_quality(level:int):
  sun.light_angular_distance=.38 if ultra else 0.
  if gallery:gallery.level(level)
  if grove:grove.set_quality(level)
- if course!="" and massif:massif.choose(wood,level)
+ if course!="" and massif:
+  massif.choose(wood,level)
+  _move_sun()
  for m in mats.values():
   if m.shader in [TRAIL,SURFACE,SCREE]:m.set_shader_parameter("fine",ultra)
  var vp=get_viewport()
@@ -248,7 +262,8 @@ func _block(group_id:int,bytes:int,surfaces:Array):
   var rebuilt:bool=course=="alps" and row[0]=="earth" and n==1173 and raw.decode_float(p+n*40)>0. and benches!=null and benches.sectors.has(group_id)
   # Keep the existing timing stripe, replacing only the two old notice boards.
   var obsolete_sign:bool=group_id==2400 and row[0]=="solid" and total==0 and n in [4,24]
-  if obsolete_sign or rebuilt or (grove and grove.replaces(course,row)):
+  var old_rail=course=="alps" and group_id==360 and row[0]=="steel"
+  if old_rail or obsolete_sign or rebuilt or (grove and grove.replaces(course,row)):
    p+=n*48+nt*4+total*64
    continue
   var arrays=[]
@@ -270,7 +285,9 @@ func _block(group_id:int,bytes:int,surfaces:Array):
    mm.use_colors=true
    mm.mesh=mesh
    mm.instance_count=total
-   mm.buffer=raw.slice(p,p+total*64).to_float32_array()
+   var data=raw.slice(p,p+total*64).to_float32_array()
+   if course=="alps" and group_id in [240,360]:Snowfield.clear_instances(data,16)
+   mm.buffer=data
    p+=total*64
    var inst:=MultiMeshInstance3D.new()
    inst.multimesh=mm
@@ -303,14 +320,18 @@ func _block(group_id:int,bytes:int,surfaces:Array):
  return chunk
 
 func choose(is_forest:bool):
+ _shelter(false)
  var next="pine" if is_forest else "alps"
  wood=is_forest
  if next==course:return
  course=next
+ band_begin=INF
+ band_end=-INF
  if features:features.choose(wood)
  if benches:benches.visible=not wood
  if grove:grove.choose(wood)
  if massif:massif.choose(wood,quality)
+ _move_sun()
  last_tint=-3.
  for child in blocks.values():child.visible=false
  # The live band still controls visibility. During menu / grid time build
@@ -339,14 +360,50 @@ func prime():
    blocks[key]=root
   return
 
+var dusk:=false
+func _move_sun():
+ # A single fixed solar vector per route and time of day. The sky disc,
+ # trees on the far slopes, shadow map and camera all use the same bearing.
+ if wood:
+  to_sun=(Vector3(.87,.59,-.43) if dusk else Vector3(.71,1.02,-.56)).normalized()
+ else:
+  to_sun=(Vector3(-.47,.332,-1.) if dusk else Vector3(-.88,.79,-.66)).normalized()
+ sun.position=to_sun*50.
+ sun.look_at(Vector3.ZERO)
+ sun.light_color=Color("ffb376") if dusk else Color("ffe0b2") if wood else Color("ffe8c1")
+ sky_mat.set_shader_parameter("sun",to_sun)
+ sky_mat.set_shader_parameter("dusk",float(dusk))
+ if massif and not wood:massif.sunlight(to_sun,dusk)
+ last_tint=-3.
+
+func evening(active:bool):
+ if active==dusk:return
+ dusk=active
+ _move_sun()
+
+func _shelter(inside:bool):
+ # Suppress only subtrees that are already obscured from both directions.
+ # Keep streaming live and respect any layers hidden by the scene author.
+ if not inside:
+  for part in sheltered:part.visible=true
+  sheltered.clear()
+ elif sheltered.is_empty():
+  for part in [grove,benches]:
+   if part and part.visible:
+    part.visible=false
+    sheltered.append(part)
+
 func drive(s:float,opened:bool,cave:bool,t:float):
+ var covered:=cave and not wood and s>1708. and s<1872.
+ _shelter(covered and s<1788.)
+ descent.drive(s,wood)
  if features:features.drive(s,t,opened)
  if gallery:gallery.drive(cave and not wood,s)
  if grove:grove.drive(s,t)
  if benches and not wood:benches.drive(s,quality)
  var woods:=1. if wood else smoothstep(396.,523.,s)*(1.-smoothstep(1100.,1235.,s))
  var dark:=smoothstep(1647.,1666.,s)*(1.-smoothstep(2144.,2162.,s)) if cave else 0.
- if massif:massif.move(woods,t)
+ if massif:massif.move(woods,t,covered)
  var tint:=woods-dark
  if absf(tint-last_tint)>.017 or (is_zero_approx(tint) and last_tint!=tint):
   last_tint=tint
@@ -355,28 +412,48 @@ func drive(s:float,opened:bool,cave:bool,t:float):
    current_light=light
    sky_mat.set_shader_parameter("veil",maxf(0.,light))
    sky_mat.set_shader_parameter("shelter",maxf(0.,-light))
-  env.fog_light_color=Color("9cb4cd").lerp(Color("b2c7c9"),woods)
+  var alpine:=Color("89b5db") if not dusk else Color("d39189")
+  var valley:=Color("93b9bf") if not dusk else Color("8896c6")
+  env.fog_light_color=alpine.lerp(valley,woods)
   env.fog_mode=Environment.FOG_MODE_DEPTH if wood else Environment.FOG_MODE_EXPONENTIAL
-  # The lower sky seen through a break in the forest must meet the same
-  # air column as a far trunk. Otherwise bare white holes flash over lips.
-  env.fog_sky_affect=.982 if wood else .27*woods
-  env.fog_depth_begin=3.3
-  env.fog_depth_end=102. if quality==0 else 94.
-  env.fog_depth_curve=.94
-  env.fog_density=(.94 if wood else lerpf(.00096,.0084 if quality==0 else .012,woods))
-  env.fog_light_energy=.91-.24*woods-.36*dark
-  env.volumetric_fog_density=lerpf(.00010,.00335,woods)
-  env.tonemap_exposure=(1.105+woods*.31+dark*.23)*exposure_bias
-  env.ambient_light_energy=1.01+.19*woods+.21*dark
-  sun.light_volumetric_fog_energy=.91+woods*5.2
- var under_cloud=smoothstep(.35,1.54,sin(.032*s+t*.028)+.61*cos(.065*s))*(1.-woods)*smoothstep(39.,104.,s)
- sun.light_energy=(3.32+woods*.28)*(1.-.96*dark)*(1.-.27*under_cloud)
+  env.fog_sky_affect=.974 if wood else .91*woods
+  env.fog_depth_begin=16.
+  env.fog_depth_end=139. if quality==0 else 126.
+  env.fog_depth_curve=1.31
+  env.fog_density=(.89 if wood else lerpf(.00077,.0024 if quality==0 else .0028,woods))*(1.-.77*dark)
+  env.fog_light_energy=.87-.29*woods-.31*dark
+  env.fog_sun_scatter=.099 if dusk else .068
+  # Retain the distant tree fade but keep sunlit mist off the driving line.
+  env.volumetric_fog_density=lerpf(.00025,.00152,woods)*(1.-.85*dark)
+  env.tonemap_exposure=(1.121+woods*.13+dark*.283)*exposure_bias
+  env.ambient_light_energy=1.03+.68*woods+.36*dark
+  if dusk:
+   env.tonemap_exposure*=.95
+   env.ambient_light_energy*=.91
+   if not wood:env.fog_density*=1.06
+  sun.light_volumetric_fog_energy=(.87+woods*(.64 if wood else .29))*(1.1 if dusk else 1.)
+ var under_cloud=smoothstep(.34,1.52,sin(.022*s+t*.031)+.63*cos(.042*s))*(1.-woods)*smoothstep(39.,104.,s)
+ var light_power:=lerpf(4.42,5.35,woods) if dusk else lerpf(3.91,5.1,woods)
+ sun.light_energy=light_power*(1.-.974*dark)*(1.-.34*under_cloud)
+ if s<=band_begin or s>=band_end:_update_blocks(s)
+ for g in gates:g.visible=not opened
+
+func _update_blocks(s:float):
+ # The active set only changes at a sector boundary. Cache the open
+ # interval on both sides so reversing and jumps use the same exact tests.
+ band_begin=-INF
+ band_end=INF
  for data in atlas[course]:
   var n=int(data[0])
   if Engine.is_editor_hint() and abs(n)>120:continue
+  var enter=1267. if n>4400 else n-(193 if wood else 422)
+  var leave=2543. if n>4400 else n+(164 if wood else 236)
+  if s<=enter:band_end=minf(band_end,enter)
+  elif s>=leave:band_begin=maxf(band_begin,leave)
+  else:
+   band_begin=maxf(band_begin,enter)
+   band_end=minf(band_end,leave)
   var key=course+str(n)
-  var show_now=n> s-(164 if wood else 236) and n<s+(193 if wood else 422)
-  if n>4400:show_now=absf(s-1905.)<638
+  var show_now=s>enter and s<leave
   if show_now and not blocks.has(key):blocks[key]=_block(n,int(data[1]),data[2])
   if blocks.has(key):blocks[key].visible=show_now
- for g in gates:g.visible=not opened

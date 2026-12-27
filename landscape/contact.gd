@@ -35,7 +35,7 @@ static func update(r)->void:
   var live:bool=r.forest and not c.air and not c.out and not c.off and c.height<.45
   var width:float=AXLES[c.idx]
   var s:float=c.s-REAR[c.idx]
-  var u:float=c.u-(.17*c.steer+.32*c.slide)*REAR[c.idx]
+  var u:float=c.u-sin(c.yaw)*REAR[c.idx]
   var l:=wet_at(s,u-width) if live else .0
   var h:=wet_at(s,u+width) if live else .0
   c.wetness=maxf(l,h)
@@ -84,10 +84,15 @@ static func _fit(track,c:Dictionary):
  c.surface_feedback=.0
  c.surface_lift=base
  if not wood and height>0. and not air:c.surface_lift=height+.014
- if c.out or air:return
+ if c.out:return
+ if not wood and s>=244. and s<=396. and u< -6.65:
+  c.surface_lift=c.deck
+  if not air:c.contact_roll=c.bank
+  return
+ if air or (wood and c.deck>0. and (absf(s-522.)<6. or absf(s-1528.)<6.)):return
  # Recover the four contact patches after steering/slip, using the actual
  # lateral road metric. The inside of a curve is shorter than the outside.
- var heading:float=-c.steer*.17-c.slide*.32
+ var heading:float=-c.yaw
  var pitch:float=track.pitch(s,alt)+c.slope
  var curv:float=.0 if alt else track.curvature(s)
  var stretch:float=track.dz(s) if alt else (cos(track.pitch(s)) if wood else 1.)

@@ -7,8 +7,8 @@ godot=${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}
 [[ "$("$godot" --version)" = 4.7.2.stable.official.ed1daf0bf ]]
 [[ ! -e "$out/universal" && ! -e "$out/m3" ]]
 mkdir -p "$out"/{universal,m3}
-plain="$out/universal/奶团飞车.app"
-tuned="$out/m3/奶团飞车.app"
+plain="$out/universal/奶家国度.app"
+tuned="$out/m3/奶家国度.app"
 run_godot() {
   local log="$out/$1.log"
   echo "==> Godot $1 at $(date -u '+%H:%M:%S UTC')"
@@ -29,6 +29,10 @@ run_godot import --import
 run_godot race --script res://race/check.gd
 run_godot audio --script res://ui/authoring/bankcheck.gd
 run_godot export --export-release macOS "$plain"
+# Preserve the project name used by user:// and the executable/PCK pair.
+for key in CFBundleName CFBundleDisplayName; do
+  /usr/bin/plutil -replace "$key" -string "奶家国度" "$plain/Contents/Info.plist"
+done
 if [[ -n "${RELEASE_VERSION:-}" ]]; then
   # Stamp the CI version before either signing step. Local builds use the
   # versions stored in the Godot export preset.
@@ -41,6 +45,6 @@ python3 -B production/macos/metal_profile.py "$tuned"
 codesign --force --sign - --timestamp=none "$tuned"
 python3 -B production/macos/verify_bundle.py "$out" | tee "$out/build.json"
 for product in universal m3; do
-  ditto -c -k --norsrc --noextattr --keepParent "$out/$product/奶团飞车.app" "$out/$product.zip"
+  ditto -c -k --norsrc --noextattr --keepParent "$out/$product/奶家国度.app" "$out/$product.zip"
   shasum -a 256 "$out/$product.zip"
 done

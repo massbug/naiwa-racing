@@ -106,7 +106,7 @@ def layout_bytes(alias):
         "showIconPreview": False,
         "showItemInfo": False,
     }
-    positions = {"奶团飞车.app": (146, 302), "Applications": (514, 302)}
+    positions = {"奶家国度.app": (146, 302), "Applications": (514, 302)}
     for name in (".background", ".DS_Store", ".VolumeIcon.icns", ".fseventsd", ".Trashes"):
         positions[name] = (1000, 1000)
 

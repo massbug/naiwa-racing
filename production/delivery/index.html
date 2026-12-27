@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark">
 <link rel="icon" type="image/svg+xml" href="浏览图/crest.svg">
-<title>奶团飞车 · 实机画廊</title>
+<title>奶家国度</title>
 <style>
 @font-face{font-family:Apex;src:url('浏览图/ApexDisplay.ttf') format('truetype');font-display:swap}
 :root{--bg:#101416;--panel:#171d20;--ink:#f9f8f3;--light:#c6cece;--muted:#a5b0b4;--accent:#ff9055;--hair:#333d42;--dim:#222a2f;--split:42%;--edge:clamp(16px,4vw,86px);--sz:1640px}
@@ -261,7 +261,7 @@ tr.current td:first-child{color:var(--accent);box-shadow:inset 3px 0 var(--accen
 </head>
 <body>
 <div class="wrap">
-<nav id="top"><a href="#top" class="brand"><img alt="" src="浏览图/crest.svg"><b>奶团飞车</b><i>MILKY RALLY</i></a><div class="links"><a href="#compare">对照</a><a href="#films">影片</a><a href="#gallery">截图</a><a href="#frames">性能</a><a href="#files">交付</a></div></nav>
+<nav id="top"><a href="#top" class="brand"><img alt="" src="浏览图/crest.svg"><b>奶家国度</b></a><div class="links"><a href="#compare">对照</a><a href="#films">影片</a><a href="#gallery">截图</a><a href="#frames">性能</a><a href="#files">交付</a></div></nav>
 <main>
 <section class="head" id="compare">
 <div class="heading"><div><h1><span class="idx">01</span>同机位对照</h1><p>精选 28 组，共 128 组。拖动分界线或用方向键微调。<button type="button" id="movingPair" hidden>▶　播放动态对照</button></p></div><div class="rack" id="pairFilters" aria-label="机位筛选"></div></div>
@@ -284,7 +284,7 @@ tr.current td:first-child{color:var(--accent);box-shadow:inset 3px 0 var(--accen
 <div class="note">两版均为 1920 × 1080 原生截图。固定相机与视野角，静置 12 个渲染帧后取样，时间与车辆状态按各段对齐。驾驶回放隐藏比赛 HUD。定点画面由测试脚本摆车。动态对照可以逐帧查看，另有完整比赛录像。<a class="underline" href="截图/同机位/机位与原图校验.csv">全部 128 组机位数据</a></div>
 </section>
 <section class="films" id="films">
-<div class="heading"><div><h2><span class="idx">02</span>实机录像与宣传片</h2><p>先看带 HUD 的完整比赛，也可在列表中切换至《下山见》和游戏内演示。</p></div><a class="underline" href="影片/镜头表.md">宣传片镜头表 ↗</a></div>
+<div class="heading"><div><h2><span class="idx">02</span>实机录像与宣传片</h2><p>可在列表中切换比赛录像、宣传片和游戏内演示。</p></div><a class="underline" href="影片/镜头表.md">宣传片镜头表 ↗</a></div>
 <div class="scope">
 <div class="film"><video id="film" controls playsinline preload="none" aria-label="游戏影片"></video></div>
 <aside class="rail"><div class="choices" id="playList" aria-label="影片列表"></div></aside>
@@ -351,18 +351,18 @@ tr.current td:first-child{color:var(--accent);box-shadow:inset 3px 0 var(--accen
 </div>
 </section>
 <section id="files">
-<div class="heading"><div><h2><span class="idx">05</span>安装与工程</h2><p>选择一份 DMG，把「奶团飞车」拖入「应用程序」，复制完成后推出安装盘。两版均已使用 Developer ID 签名并通过 Apple 公证。</p></div></div>
+<div class="heading"><div><h2><span class="idx">05</span>安装与工程</h2><p>选择一份 DMG，把「奶家国度」拖入「应用程序」，复制完成后推出安装盘。两版均已使用 Developer ID 签名并通过 Apple 公证。</p></div></div>
 <div class="attach">
-<a href="奶团飞车-macOS26-M3.dmg"><span>奶团飞车 · M3 安装盘<small>macOS 26 · 含预编译 Metal 着色器</small></span></a>
-<a href="工程/奶团飞车-Godot源码.zip"><span>完整 Godot 工程<small>含材质、渲染、比赛和验收工具</small></span></a>
-<a href="建模/奶团飞车-Blender工坊.zip"><span>Blender 工坊<small>五车、驾驶舱、分离件与导出工具</small></span></a>
+<a href="奶家国度-macOS26-M3.dmg"><span>M3 安装盘<small>macOS 26 · 含预编译 Metal 着色器</small></span></a>
+<a href="工程/奶家国度-Godot源码.zip"><span>完整 Godot 工程<small>含材质、渲染、比赛和验收工具</small></span></a>
+<a href="建模/奶家国度-Blender工坊.zip"><span>Blender 工坊<small>五车、驾驶舱、分离件与导出工具</small></span></a>
 </div>
-<div class="plus"><a class="underline" href="工程/奶团飞车-macOS通用.dmg">通用 macOS 安装盘 ↗</a><a class="underline" href="奶团飞车-macOS26-M3.zip">M3 应用 ZIP ↗</a><a class="underline" href="工程/奶团飞车-macOS通用.zip">通用应用 ZIP ↗</a><a class="underline" href="核验/签名/m3.json">M3 公证记录 ↗</a><a class="underline" href="核验/签名/universal.json">通用版公证记录 ↗</a></div>
-<div class="plus"><a class="underline" href="工程/奶团飞车-Godot快速导入.zip">Godot 快速导入包 ↗</a><a class="underline" href="工程/地貌与路面制作素材.zip">地貌与路面源素材 ↗</a><a class="underline" href="影片/配乐-下山见.wav">宣传片配乐 WAV ↗</a><a class="underline" href="开始这里.md">交付说明 ↗</a></div>
-<p class="note"><a class="underline" href="旧版网页/奶团飞车.html" target="_blank" rel="noopener">打开旧版 WebGL 游戏 ↗</a>　浏览器可离线发车，沿用原有网页素材。本页展示的画质升级请在 macOS 应用中体验。</p>
+<div class="plus"><a class="underline" href="工程/奶家国度-macOS通用.dmg">通用 macOS 安装盘 ↗</a><a class="underline" href="奶家国度-macOS26-M3.zip">M3 应用 ZIP ↗</a><a class="underline" href="工程/奶家国度-macOS通用.zip">通用应用 ZIP ↗</a><a class="underline" href="核验/签名/m3.json">M3 公证记录 ↗</a><a class="underline" href="核验/签名/universal.json">通用版公证记录 ↗</a></div>
+<div class="plus"><a class="underline" href="工程/奶家国度-Godot快速导入.zip">Godot 快速导入包 ↗</a><a class="underline" href="工程/地貌与路面制作素材.zip">地貌与路面源素材 ↗</a><a class="underline" href="影片/配乐-奶家国度.wav">宣传片配乐 WAV ↗</a><a class="underline" href="开始这里.md">交付说明 ↗</a></div>
+<p class="note"><a class="underline" href="旧版网页/奶家国度.html" target="_blank" rel="noopener">打开旧版 WebGL 游戏 ↗</a>　浏览器可离线发车，沿用原有网页素材。本页展示的画质升级请在 macOS 应用中体验。</p>
 </section>
 </main>
-<footer><span>奶团飞车　/　MILKY RALLY　 ·　所有三维画面均由 Godot 渲染</span><a href="#top">回到顶部 ↑</a></footer>
+<footer><span>奶家国度</span><a href="#top">回到顶部 ↑</a></footer>
 </div>
 <dialog class="plate" id="twins" aria-labelledby="compareLabel">
 <div class="twinBar">

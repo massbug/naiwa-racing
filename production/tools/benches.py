@@ -8,7 +8,9 @@ from survey import geometry,Course,Alps
 from scipy.ndimage import gaussian_filter1d, gaussian_filter
 from scipy.spatial import cKDTree
 from scipy.interpolate import interp1d
-import json
+import json, sys
+sys.path.insert(0,str(ROOT/'landscape'/'grove'/'authoring'))
+from easement import easement
 import hashlib
 
 OUT=ROOT/'landscape/alpine'
@@ -161,6 +163,7 @@ def apply():
   d=np.maximum(D.sample(x,z),small.sample(x,z))
   exposed=(flanks>.91)&(d<y-1.6)&(u<134.)&(s<1511 if lo==0 else s>2250.)
   ids=np.flatnonzero(exposed&(rng.random(count)<chance))
+  reserved=easement(at)
   taken=set()
   cells={}
   for j in ids:
@@ -174,7 +177,7 @@ def apply():
    light=rng.uniform(.58,1.13)
    warm=rng.uniform(.85,1.19)
    matrix=[a*size,0.,-b*size,x[j],0.,scale,0.,y[j]-.177,b*size,0.,a*size,z[j],.59*light*warm,.61*light,.59*light/warm,1.]
-   cells.setdefault(int(t),[]).append(matrix)
+   if not reserved[j]:cells.setdefault(int(t),[]).append(matrix)
   if len(ids):
    nbd=cKDTree(xyzs[ids]).query(points[:,:,[0,2]].reshape(-1,2))[0].reshape(blend.shape)
    col[:,:,3]*=1.-np.exp(-(nbd/4.9)**2)*.34

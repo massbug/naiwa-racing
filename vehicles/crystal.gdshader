@@ -1,7 +1,9 @@
 shader_type spatial;
 render_mode blend_mix, cull_disabled,depth_draw_never,specular_schlick_ggx;
+#include "res://vehicles/sight_cut.gdshaderinc"
 uniform bool instrument=false;
 void fragment(){
+    if (cut_rival(FRAGCOORD.xy, SCREEN_UV, VIEWPORT_SIZE)) discard;
     vec3 n=normalize(NORMAL);
     float ndv=max(0.,dot(VIEW,n));
     float edge=pow(1.-ndv,4.);

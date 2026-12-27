@@ -14,6 +14,6 @@ dest_files=["res://.godot/imported/summit.ogg-7952baec103e2c68993013d9b194c77d.o
 
 loop=true
 loop_offset=0
-bpm=120
+bpm=99
 beat_count=0
 bar_beats=4

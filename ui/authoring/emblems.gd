@@ -2,17 +2,17 @@ extends SceneTree
 const TILE := 160
 const CONTENT := 128
 const COLUMNS := 4
-const NAMES := ["pass","trail","stopwatch","flag","swap","audio","muted","camera","shield","bolt",
-	"flight","cloud","wave","can","bubble","rope","smoke","exit","pause","play"]
+const EXTRAS := ["trail","audio","muted","flight"]
+const COUNT := 36
 var marks
 func _initialize() -> void:
 	_run.call_deferred()
 
 func _draw() -> void:
-	for i in NAMES.size():
+	for i in EXTRAS.size():
 		var x := TILE*(.5+i%COLUMNS)
 		var y := TILE*(.5+floori(float(i)/COLUMNS))
-		marks.icon(NAMES[i],x,y,CONTENT,Color.WHITE)
+		marks.icon(EXTRAS[i],x,y,CONTENT,Color.WHITE)
 
 func _run() -> void:
 	if DisplayServer.get_name()=="headless":
@@ -22,7 +22,7 @@ func _run() -> void:
 	var vp := SubViewport.new()
 	vp.transparent_bg = true
 	vp.disable_3d = true
-	vp.size = Vector2i(COLUMNS*TILE,ceili(float(NAMES.size())/COLUMNS)*TILE)
+	vp.size = Vector2i(COLUMNS*TILE,ceili(float(EXTRAS.size())/COLUMNS)*TILE)
 	vp.msaa_2d = Viewport.MSAA_4X
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(vp)
@@ -40,9 +40,20 @@ func _run() -> void:
 		push_error("The icon render did not fill the atlas.")
 		quit(1)
 		return
-	var distance := _field(image)
+	# The vector sheet uses four columns of 64-unit symbols with 8 units of padding.
+	var vectors := Image.new()
+	var svg := FileAccess.get_file_as_string("res://ui/authoring/snowline.svg")
+	if vectors.load_svg_from_string(svg,CONTENT / 64.0)!=OK or vectors.get_size()!=Vector2i(COLUMNS*TILE,COUNT/COLUMNS*TILE):
+		push_error("Invalid Snowline sheet")
+		quit(1)
+		return
+	vectors.convert(Image.FORMAT_RGBA8)
+	var atlas := Image.create(vectors.get_width(),vectors.get_height()+image.get_height(),false,Image.FORMAT_RGBA8)
+	atlas.blit_rect(vectors,Rect2i(Vector2i.ZERO,vectors.get_size()),Vector2i.ZERO)
+	atlas.blit_rect(image,Rect2i(Vector2i.ZERO,image.get_size()),Vector2i(0,vectors.get_height()))
+	var distance := _field(atlas)
 	var status := distance.save_png("res://ui/badges.png")
-	print("Baked ",NAMES.size()," vector marks at ",vp.size)
+	print("Baked ",COUNT+EXTRAS.size()," vector marks at ",atlas.get_size())
 	vp.queue_free()
 	await process_frame
 	quit(status)

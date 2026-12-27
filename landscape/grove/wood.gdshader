@@ -7,6 +7,8 @@ uniform sampler2D color_map : source_color,filter_linear_mipmap_anisotropic,repe
 uniform sampler2D normal_map : hint_normal,filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D lichen : source_color,filter_linear_mipmap,repeat_enable;
 uniform sampler2D lichen_normal : hint_normal,filter_linear_mipmap,repeat_enable;
+#include "res://landscape/snowline.gdshaderinc"
+uniform bool alpine=false;
 uniform int kind;
 uniform bool fine=true;
 varying vec3 wpos;
@@ -78,6 +80,11 @@ void fragment() {
     }
     NORMAL=surface;
     ALBEDO=base*c;
+    if(alpine && kind==2){
+        float snow=snowline(wpos)*smoothstep(.37,.82,wnorm.y+.64*(value-.07)+.157*relief.g);
+        ALBEDO=mix(ALBEDO,vec3(.419,.51,.619)*(.78+.54*c.g+.52*value),snow);
+        NORMAL=normalize(mix(surface,mat3(VIEW_MATRIX)*wnorm,snow*.58));
+    }
     ROUGHNESS=clamp(.895+.20*(value-.07)-wet*.22,.46,.98);
     SPECULAR=.25+wet*.1;
     AO=clamp(.72+.28*c.g,.57,1.);

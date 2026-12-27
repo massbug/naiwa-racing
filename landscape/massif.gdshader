@@ -7,6 +7,7 @@ uniform sampler2D veins:source_color,filter_linear_mipmap,repeat_enable;
 uniform sampler2D shingle:source_color,filter_linear_mipmap,repeat_enable;
 uniform sampler2D weather:filter_linear_mipmap,repeat_enable;
 uniform float cloud_time;
+#include "res://landscape/alpine_air.gdshaderinc"
 uniform float forest=0.;
 varying vec3 world;
 varying vec3 coords;
@@ -18,7 +19,7 @@ void fragment(){
  vec3 ray=world-CAMERA_POSITION_WORLD;
  float dist=max(1.,length(ray));
  ray/=dist;
- float mu=max(0.,dot(ray,normalize(vec3(-.86,.77,-.37))));
+ float mu=max(0.,dot(ray,solar));
  // Recover the exact non-linear survey coordinates in the fragment.
  // This stays aligned with the light map at either tessellation density.
  vec2 s=coords.xz+vec2(.0,1400.);
@@ -49,13 +50,17 @@ void fragment(){
  // Fresher snow adheres to gullies. The darkest seams remain exposed.
  m+=cold*smoothstep(.064,.232,m.b)*vec3(.047,.056,.082)*clamp(.1+cut+wv.b*.62,-.65,.41);
  m*=1.-shadow*(.47-.38*cold);
- float low=1.-smoothstep(-540.,390.,world.y);
- float basin=smoothstep(473.,1889.,dist)*low;
- float path=dist*(.000115-.000079*cold)+.215*basin+.20*smoothstep(8000.,11800.,dist);
- float air=1.-exp(-path-forest*.005*dist);
- vec3 haze=mix(vec3(.236,.392,.563),vec3(.24,.420,.69),cold);
- haze+=vec3(.248,.187,.141)*pow(mu,5.)+vec3(.059,.043,.033)*basin;
- haze=mix(haze,vec3(.321,.394,.381),forest);
- m=mix(m,haze,air);
- ALBEDO=mix(m,vec3(.77,.87,.969),smoothstep(9500.,12800.,dist)*.61);
+ // The survey stores actual topographic shade. Use the illuminated
+ // ridges as a mask for alpenglow, leaving the opposing faces cool.
+ float luminance=dot(m,vec3(.213,.715,.072));
+ float exposed=smoothstep(.058,.49,luminance+wv.b*.016);
+ float snow=smoothstep(.073,.34,m.b+.14*(wv.b+value))*cold;
+ m=mix(m*.92,m*1.36,exposed);
+ m+=snow*(.036+exposed*.096)*vec3(.78,.91,1.14);
+ m*=mix(vec3(.79,.94,1.06),vec3(1.15,1.088,1.),exposed);
+ vec3 sunset_tint=mix(vec3(.54,.625,.935),vec3(1.57,.671,.405),exposed);
+ m*=mix(vec3(1.),sunset_tint,sunset);
+ m+=sunset*pow(mu,8.)*vec3(.109,.029,.007)*smoothstep(820.,2590.,dist);
+ m=valley_light(m,world,dist,cold,mu,forest,cover.g-.5);
+ ALBEDO=mix(m,mix(vec3(.71,.858,.992),vec3(.851,.43,.375),sunset),smoothstep(9900.,12800.,dist)*.52);
 }

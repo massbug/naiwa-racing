@@ -48,6 +48,21 @@ func click(button:String,value:=0):
    return true
  return false
 
+func drive_icon(button:String):
+ for hit in game.gui.buttons:
+  if hit[1]!=button:continue
+  var e=InputEventMouseButton.new()
+  e.button_index=MOUSE_BUTTON_LEFT
+  e.position=hit[0].get_center()
+  e.pressed=true
+  game.gui._pointer(e)
+  var field="nitro" if button=="boost" else button
+  var active=game._input_state()[field]
+  e.pressed=false
+  game.gui._pointer(e)
+  return active and (button!="boost" or not game._input_state().nitro)
+ return false
+
 func open_game():
  var err=change_scene_to_file("res://launch.tscn")
  expect(err==OK,"loaded launch.tscn")
@@ -67,7 +82,12 @@ func run():
   push_error("Menu load failed")
   quit(2)
   return
- expect(game.state=="menu" and game.selected==1 and not game.woods and game.quality==1 and not game.testing,"first boot defaults")
+ expect(game.state=="menu" and game.selected==2 and not game.woods and game.quality==1 and not game.testing,"first boot selects 奶蛙")
+ expect(await click("events") and await click("course",1) and game.gui.stage=="events" and game.woods,"Choose track without dismissing selector")
+ expect(await click("course",0) and await click("back") and game.gui.stage=="menu","Apply track choice")
+ expect(await click("settings") and await click("settings_tab",1) and await click("mix"),"Garage to audio mixer")
+ expect(await click("mix_close") and game.dialog=="settings" and game.gui.pit.options_tab==1,"Mixer returns to previous settings tab")
+ expect(await click("back") and game.gui.stage=="menu","Settings return to garage")
  await tap(KEY_N)
  expect(game.dialog=="mix" and game.gui.stage=="mix","N opens audio settings")
  await tap(KEY_LEFT)
@@ -125,6 +145,8 @@ func run():
  await key(KEY_W,true)
  for _j in 266:await process_frame
  expect(game.count==0. and game.game.me.s>6. and game.game.me.v>4.,"accelerate from the grid")
+ expect(drive_icon("boost"),"Press and release desktop nitro icon")
+ expect(drive_icon("skill") and drive_icon("alt"),"Mouse triggers both skill icons")
  await key(KEY_R,true)
  expect(game.camera.reverse,"hold reverse view")
  await key(KEY_R,false)
@@ -163,15 +185,20 @@ func run():
  await tap(KEY_ESCAPE)
  expect(game.dialog.is_empty() and game.game.me.s>s,"Esc resumes")
  await tap(KEY_ESCAPE)
+ expect(await click("settings") and game.dialog=="settings","Open driving settings on desktop")
+ expect(await click("settings_tab",1) and game.gui.pit.options_tab==1,"Display and sound tab")
  expect(await click("quality",2) and game.quality==2,"pause selector")
- expect(await click("home") and game.state=="menu","return to selection")
+ expect(await click("back") and game.dialog=="pause","Return to paused race")
+ expect(await click("ask_home") and game.dialog=="ask_home","Check before leaving the race")
+ expect(await click("back") and game.dialog=="pause","Cancel leave without losing progress")
+ expect(await click("ask_home") and await click("home") and game.state=="menu","return to selection")
  await tap(KEY_M)
  expect(game.muted and FileAccess.file_exists("user://rally.cfg"),"mute and persist")
  if not await open_game():
   push_error("Menu reload failed")
   quit(2)
   return
- expect(game.muted and game.quality==2,"read back saved preferences")
+ expect(game.muted and game.quality==2 and game.selected==0,"read back saved preferences and selected driver")
  expect(game.sound.levels.value[3]==25 and game.sound.levels.value[0]==80,"individual gains survive reload")
  await tap(KEY_SPACE)
  expect(game.state=="race" and game.camera.mode==0 and not game.game.solo and not game.woods,"five-car chase start")
@@ -180,7 +207,7 @@ func run():
  for _j in 45:await process_frame
  await tap(KEY_ESCAPE)
  expect(game.dialog=="pause" and game.gui.stage=="pause","pause on reloaded profile")
- expect(await click("home") and game.state=="menu","return after reload")
+ expect(await click("ask_home") and await click("home") and game.state=="menu","return after reload")
  for _j in 54:await process_frame
  print("Input checks: ",checks,". Failures: ",failed)
  if failed:quit(1)

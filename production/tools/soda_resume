@@ -1,0 +1,15 @@
+#!/bin/zsh
+set -euo pipefail
+cd "${0:A:h:h:h}"
+godot=${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}
+profile=$(mktemp -d "${TMPDIR:-/tmp}/naiwa-resume.XXXXXXXX")
+profile=${profile:A}
+trap '[[ "$profile" == */naiwa-resume.???????? ]] && rm -rf -- "$profile"' EXIT
+export HOME="$profile" CFFIXED_USER_HOME="$profile" NAIWA_TEST_HOME="$profile"
+mkdir -p "$profile/Library/Application Support" "$profile/Library/Logs"
+for phase in earn resume after; do
+  "$godot" --headless --audio-driver Dummy --path "$PWD" --quit-after 140 \
+      --script "$PWD/production/tools/soda_resume.gd" -- "$phase" 2>&1 | tee "$profile/$phase.log"
+  grep -qF "Resume $phase failures=0" "$profile/$phase.log"
+  if grep -q "ERROR:" "$profile/$phase.log"; then exit 1; fi
+done

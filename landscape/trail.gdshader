@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 #include "res://landscape/geology.gdshaderinc"
+#include "res://landscape/grove/season.gdshaderinc"
 uniform sampler2D loam : source_color,filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D loam_nh : filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D silt : source_color,filter_linear_mipmap_anisotropic,repeat_enable;
@@ -68,11 +69,14 @@ void fragment(){
  float soft=smoothstep(.32,.76,slope+.7*(noise.g-.53));
  vec3 mossy=luma(herbs)*vec3(.58,.79,.32)*(.41+noise.g*1.35);
  vec3 floor_cover=mix(leaf*vec3(2.52,2.85,3.03)+.005,mix(stones*vec3(.85,.95,.84),mossy,soft),bank);
+ vec2 season=woodland_colour(world);
+ floor_cover*=mix(vec3(1.),vec3(1.804,1.186,.59),season.x*(1.-bank));
+ floor_cover*=mix(vec3(1.),vec3(2.316,.86,.4),season.y*(1.-bank));
  albedo=mix(albedo,floor_cover,litter_mix);
  normal_tex=mix(normal_tex,leafN.rg*2.-1.,litter_mix);
  float ash=texture(grove_ao,local_ao_uv(meters)).r;
  float shade=clamp(COLOR.r*2.02,.46,1.13);
- albedo*=vec3(1.,1.02,1.05)*shade*mix(.22,1.,ash);
+ albedo*=vec3(1.052,1.046,1.074)*shade*mix(.26,1.,ash);
  // Wick moisture into the soil at the rim. Deeper brown pools reflect the canopy.
  albedo*=1.-waterline*.22;
  albedo=mix(albedo,vec3(.042,.026,.014)*(.68+.57*noise.g)+albedo*.149,wet);

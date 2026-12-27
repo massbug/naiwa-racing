@@ -80,6 +80,74 @@ def align(pop):
                 rows[index][:12]=best.reshape(-1).tolist()
     print('corridor',dict(changes),flush=True)
     if not g.forest: sun_windows(pop,meshes)
+    flight_clearance(g,by_kind,meshes)
+
+def flight_roof(g):
+    """Vertical clearance above the surface including the trailing camera.
+    The steep pitch change before the seventh lip keeps a boosted car
+    airborne across the *next* dip. The peak is at 1619 m, before that lip.
+    """
+    s=g.base+np.arange(len(g.zero))*g.step
+    ceiling=np.full(len(s),4.96)
+    jumps=[158,390,629,886,1164,1412,1652,1918,2224] if g.forest else [196,594,1072,1408,1908,2240]
+    for k in jumps:
+        top=12.6 if g.forest else (16.2 if k in (594,1408) else 14.)
+        u=np.clip(np.minimum((s-k+18.)/43.,(k+159.-s)/72.),0.,1.)
+        ceiling=np.maximum(ceiling,4.96+(top-4.96)*u)
+    if g.forest:
+        high=np.interp(s,[1468,1510,1540,1568,1594,1641,1665,1701,1755],
+                       [4.9,10.8,13.4,19.5,25.,25.,20.4,12.7,4.9])
+        ceiling=np.maximum(ceiling,high)
+    return ceiling
+
+def flight_clearance(g,by_kind,meshes):
+    """Adjust whole crowns in the placement file, never in the frame loop.
+    All mesh levels share the transform. Keep every root and trunk height.
+    Rotate first, then thin only the horizontal spread if the limb still
+    overhangs the launch. The margin includes wind and the width of a spray.
+    """
+    road=cKDTree(g.zero[:,[0,2]])
+    roof=flight_roof(g)
+    changes=Counter()
+    for key,rows in by_kind.items():
+        trees=np.asarray(rows)[:,:12].reshape(-1,3,4)
+        dist,idx=road.query(trees[:,[0,2],3])
+        near=np.flatnonzero((dist<19.)&(roof[idx]>4.96))
+        if not len(near):continue
+        v=np.vstack([xyz for level in meshes[key] for _,xyz in level]).astype(float)
+        points=np.unique(v.round(4),axis=0)
+        for k in near:
+            old=trees[k]
+            def intrusions(t):
+                xyz=points@t[:,:3].T+t[:,3]
+                d,i=road.query(xyz[:,[0,2]])
+                y=xyz[:,1]-g.zero[i,1]
+                width=g.half[i]+np.where(y>7.,.24,-.22)
+                driving=(d<g.half[i]-.26)&(y>-.18)&(y<=4.74)
+                flight=(d<width)&(y>4.74)&(y<roof[i])&(roof[i]>4.96)
+                return int(np.sum(flight)+np.sum(driving)*10000)
+            if intrusions(old)==0:continue
+            best=old.copy()
+            few=intrusions(old)
+            out=old[[0,2],3]-g.zero[idx[k],[0,2]]
+            out=out/np.linalg.norm(out)
+            for factor,lean in ((1.,0.),(1.,.09),(.90,.14),(.82,.18),(.74,.25),(.62,.28),(.52,.32),(.4,.355),(.32,.395)):
+                for turn in (0.,.32,-.38,.75,-.83,1.2,-1.28,1.69,-1.78,2.35,-2.32,2.84,-2.94):
+                    c,s=cos(turn),sin(turn)
+                    t=old.copy()
+                    t[:,:3]=np.array([[c,0,s],[0,1,0],[-s,0,c]])@old[:,:3]
+                    t[[0,2],:3]*=factor
+                    t[[0,2],1]+=out*(lean*t[1,1])
+                    count=intrusions(t)
+                    if count<few:
+                        few,best=count,t
+                    if few==0:break
+                if few==0:break
+            rows[k][:12]=best.reshape(-1).tolist()
+            changes['adjusted']+=1
+            if few:print('check limb',key,old[:,3],few,flush=True)
+            changes['remaining']+=few
+    print('landing clearance',g.name,dict(changes),flush=True)
 
 def sun_windows(pop,meshes):
     """Leave two openings in the western canopy for the alpine starting

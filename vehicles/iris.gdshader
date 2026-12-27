@@ -1,8 +1,10 @@
 shader_type spatial;
 render_mode cull_disabled,diffuse_burley,specular_schlick_ggx;
+#include "res://vehicles/sight_cut.gdshaderinc"
 instance uniform vec4 response=vec4(0.);
 uniform bool brown=false;
 void fragment(){
+    if (cut_rival(FRAGCOORD.xy, SCREEN_UV, VIEWPORT_SIZE)) discard;
     float side=UV.x>1.5?1.:-1.;
     vec2 xy=2.*vec2(UV.x-(side>0.?2.:0.),1.-UV.y)-1.;
     vec2 pupil=vec2(-.137*side,-.073)+response.xy;

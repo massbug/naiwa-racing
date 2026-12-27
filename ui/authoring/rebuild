@@ -6,11 +6,14 @@ GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
 PYTHON="${PYTHON:-python3}"
 mode="${1:-}"
 case "$mode" in
-  audio|fonts|portraits|icons|all) ;;
-  *) echo "Usage: ui/authoring/rebuild audio|fonts|portraits|icons|all"; exit 2 ;;
+  audio|fonts|portraits|icons|launcher|routes|all) ;;
+  *) echo "Usage: ui/authoring/rebuild audio|fonts|portraits|icons|launcher|routes|all"; exit 2 ;;
 esac
+if [[ "$mode" == "launcher" || "$mode" == "all" ]]; then
+  "$GODOT" --headless --audio-driver Dummy --path . --script "$PWD/ui/authoring/launcher.gd"
+fi
 if [[ "$mode" == "audio" || "$mode" == "all" ]]; then
-  "$PYTHON" ui/authoring/sounddesign.py
+  "$PYTHON" ui/authoring/mountain_audio.py
   "$GODOT" --headless --path . --import
   "$PYTHON" ui/authoring/wave_imports.py
 fi
@@ -24,6 +27,10 @@ if [[ "$mode" == "audio" || "$mode" == "all" ]]; then
 fi
 if [[ "$mode" == "portraits" || "$mode" == "all" ]]; then
   "$GODOT" --path . --resolution 384x320 --audio-driver Dummy --script "$PWD/ui/authoring/portraits.gd"
+  "$GODOT" --headless --path . --import
+fi
+if [[ "$mode" == "routes" || "$mode" == "all" ]]; then
+  "$GODOT" --path . --resolution 1920x1080 --position 3500,4100 --audio-driver Dummy --fixed-fps 60 --script "$PWD/ui/authoring/routes.gd"
   "$GODOT" --headless --path . --import
 fi
 if [[ "$mode" == "icons" || "$mode" == "all" ]]; then

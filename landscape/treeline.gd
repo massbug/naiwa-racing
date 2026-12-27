@@ -6,6 +6,7 @@ var cells:Array[MultiMesh]=[]
 var shader:=ShaderMaterial.new()
 var crowns:=[]
 var level:=-1
+var canopy:=Node3D.new()
 
 func _crown(sides:int,tiers:int)->ArrayMesh:
  var faces:=PackedInt32Array()
@@ -38,6 +39,7 @@ func _crown(sides:int,tiers:int)->ArrayMesh:
  return m
 
 func plant(fine:bool,prepared:Array=[]):
+ add_child(canopy)
  name="Tree line"
  shader.shader=preload("res://landscape/treeline.gdshader")
  shader.set_shader_parameter("weather",load("res://landscape/materials/weather.png"))
@@ -56,7 +58,7 @@ func plant(fine:bool,prepared:Array=[]):
   trees.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
   trees.multimesh=m
   trees.extra_cull_margin=2.
-  add_child(trees)
+  canopy.add_child(trees)
 
 func quality(next:int):
  if level==next:return
@@ -65,6 +67,10 @@ func quality(next:int):
   cell.mesh=crowns[next]
   cell.visible_instance_count=ceili(cell.instance_count*[1.,.49,.28][next])
 
-func drive(cover:float,time:float):
+func drive(cover:float,time:float,inside:bool=false):
+ # At full forest fog the opposing slope is completely obscured. Keep
+ # the DEM underneath it and the roadside vegetation at all times.
+ canopy.visible=cover<.955 and not inside
+ if not canopy.visible:return
  shader.set_shader_parameter("forest",cover)
  shader.set_shader_parameter("cloud_time",time*2.3)

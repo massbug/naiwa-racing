@@ -1,7 +1,7 @@
-"""'Lookout' / 山口. The continuous loading and driver-selection stem.
+"""'Lookout' / 山口. Archived loading and driver-selection stem.
 32 bars @ 120, F# minor / A major. Original notes and physical/spectral
 synthesis only. No sample download or model. Run with a scratch WAV path.
-Convert with sox lookout.wav -C 7 ui/summit.ogg then reimport the project.
+Keep exports outside ui/. Current soundtrack edits live in ui/authoring/mixtape.py.
 """
 from pathlib import Path
 from functools import lru_cache

@@ -57,7 +57,7 @@ def render(old,new,out,preset='medium',crf=14,verify_only=False):
  timeline=[]
  selected=[]
  t=0
- meta=[';FFMETADATA1','title=奶团飞车 · 动态同机位对照','comment=Godot Movie Maker. Fixed 60 Hz camera comparison. New version audio.']
+ meta=[';FFMETADATA1','title=奶蛙飞车 · 动态同机位对照','comment=Godot Movie Maker. Fixed 60 Hz camera comparison. New version audio.']
  title_files=[]
  for i,(key,start,count) in enumerate(after['clips'],1):
   titlepath=new/('label-%02d.png'%i)

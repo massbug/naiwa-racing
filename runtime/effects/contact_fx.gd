@@ -192,7 +192,7 @@ func advance(r,dt:float,level:int):
  clock+=dt
  for c in r.cars:
   var j:int=c.idx
-  if c.off or c.out or c.finish or c.v<4. or c.air or c.height>.045 or absf(c.s-r.me.s)>48.:
+  if c.lap!=r.me.lap or c.off or c.out or c.finish or c.v<4. or c.air or c.height>.045 or absf(c.s-r.me.s)>48.:
    if stamp[j]>-4000.:
     feet[j*2]=Vector3.ZERO
     feet[j*2+1]=Vector3.ZERO

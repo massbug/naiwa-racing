@@ -44,7 +44,7 @@ func run():
    cam.focus(cam.position.distance_to(target),.112)
    app.stage.portrait_shadow(cam.position.distance_to(target))
    app.grade.set_shader_parameter("flow",Vector2.ZERO)
-   if app.shutter:app.shutter.update(.0,false,.0,false,.0,.0,Vector2(.5,.5),0,app.Shutter.light(cam,app.stage.sun.light_energy,app.stage.last_tint))
+   if app.shutter:app.shutter.update(.0,false,.0,false,.0,.0,Vector2(.5,.5),0,app.Shutter.light(cam,app.stage.sun.light_energy,app.stage.last_tint,app.stage.to_sun))
    for j in 19:await process_frame
    await RenderingServer.frame_post_draw
    var label=shot[0]+str(id)

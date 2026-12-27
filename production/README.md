@@ -11,6 +11,35 @@ export WORK=$(mktemp -d "$HOME/naiwa-work.XXXXXXXX")
 
 地形、拍摄和后期工具在本机使用 Python 3.9.6、NumPy 2.0.2、SciPy 1.13.1、OpenCV 4.13、Pillow 11.3、fontTools 4.60.2。视频需要 ffmpeg、ffprobe 和 libx264。C++ 工具需要支持 C++17 的编译器。植被和 Blender 工具各自有独立的 Python 环境。拍摄工具默认将窗口放在 3500,4100，用 `POS=40,40` 可以改变位置。
 
+## Android 轻量包
+
+在工程根目录运行 `production/tools/android_build`，默认生成调试包。脚本用 Python 3 在临时目录准备手机资源，再用 Godot 无头导入、跑比赛自检并导出。GitHub 的 Android 构建也走相同流程。Godot 编辑器里直接导出仍会用原始资源。
+
+正式版沿用发布密钥。通过环境变量设置 `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`、`GODOT_ANDROID_KEYSTORE_RELEASE_USER` 和 `GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD` 后执行以下命令。
+
+```sh
+production/tools/android_build --release dist/NaiwaRacing-Android-arm64-mobile.apk
+```
+
+默认限制地形和植被贴图最长边为 1024 像素，天空、远山、标志和部分地表遮罩为 2048 像素。角色、车辆和界面沿用原资源。重新启用旧地形贴图时请核对 [android_stage.py](tools/android_stage.py) 中的排除清单。需要对比原始画质时，在输出路径前加 `--full`。
+
+### 手机触控
+
+在头像上左右滑动或点按选车。左下摇杆轻推微调，推到边缘打满方向，松手回正。按住摇杆左上方的后视镜可回望。默认自动油门，高速转向时按住刹车可漂移，刹车键外圈显示蓄力进度。闪电键显示氮气余量，橙色技能键在冷却时显示剩余秒数。奶鼠和奶蛙另有副技能。
+
+在比赛画面右上方空白处拖动可环视，松手后约 0.4 秒回正。相机键切换固定视角，后视镜键按住回望。
+
+选车页「设置」和暂停页「驾驶设置」都可以调节转向灵敏度、按键大小、油门、画质和性能模式。切换到手动油门后，右下角会多出油门键。偏好保存在 `rally.cfg` 中。
+
+手机载入和选车页目标为 30 FPS，暂停与结算页为 15 FPS。比赛中「均衡」和「画质优先」最高 60 FPS，「省电」最高 30 FPS。Android 10 及以上在提供热状态时，中度发热将比赛上限调整为 45 FPS，严重发热降至 30 FPS，临界状态自动暂停。降温稳定 15 秒后逐级恢复。「画质优先」在中度发热时保留更多三维渲染像素。贴图与触控界面的分辨率不随温度变化。
+
+在完成导入的工程根目录运行下面的无头测试，可检查摇杆、双指操作、触控取消、设置读写和不同屏幕比例的按键位置。
+
+```sh
+NAIWA_TOUCH=1 "$GODOT" --headless --audio-driver Dummy --path . --script "$ROOT/production/tools/touch_test.gd"
+NAIWA_TOUCH=1 "$GODOT" --headless --audio-driver Dummy --max-fps 60 --path . --script "$ROOT/production/tools/mobile_test.gd"
+```
+
 ## 回归
 
 ```sh
@@ -122,7 +151,7 @@ done
 mkdir -p "$M/score"
 (cd "$M/score" && python3 "$ROOT/production/cinema/score.py")
 python3 production/cinema/cut.py "$M" --board
-python3 production/cinema/cut.py "$M" "$WORK/下山见.mp4" --remix
+python3 production/cinema/cut.py "$M" "$WORK/奶家国度.mp4" --remix
 ```
 
 check_capture.py 检查 AVI 数据包、活动镜头是否有重复帧、音频采样长度以及与引擎截图的差异。出现失败时保留日志并重拍该段。edit.py 定义 38 个剪辑点，type_rally.py 排版字卡，mix.py 将游戏内立体声与本项目的重新编曲混合。delivery 中的程序用于本次归档。实时录像按里程、视角与腾空状态选择时间最接近的画面，时码由 clock.csv 决定。固定步长录像的取样编号对应交付的具体镜头，调整后应根据 frame.csv 更新 collect.py 中的取样清单。画廊直接在本地浏览器打开，不需要服务器或网络。
@@ -130,15 +159,15 @@ check_capture.py 检查 AVI 数据包、活动镜头是否有重复帧、音频�
 ## 导出与独立性能测试
 
 ```sh
-production/tools/mac_build "$WORK/奶团飞车.app"
-production/tools/metrics "$WORK/default" "$WORK/奶团飞车.app"
-NAIWA_HOME="$WORK/default/profile" RES=1920x1080 production/tools/metrics "$WORK/large" "$WORK/奶团飞车.app"
+production/tools/mac_build "$WORK/奶家国度.app"
+production/tools/metrics "$WORK/default" "$WORK/奶家国度.app"
+NAIWA_HOME="$WORK/default/profile" RES=1920x1080 production/tools/metrics "$WORK/large" "$WORK/奶家国度.app"
 ```
 
 测试程序在独立用户目录中启动实际应用。默认启用 CoreAudio 和垂直同步，降低测试进程的最终输出音量，保留整个混音图。不会采集麦克风或桌面。默认比较两条路线的三档五人赛，使用相同车手和驾驶策略，CSV 写盘在每趟结束后。测试程序会向游戏提供模拟方向量，与录像脚本的离散按键有区别。采样基于真实时钟，计时起点是倒计时结束，终点是冲线。可以用下面的命令缩小范围。
 
 ```sh
-NAIWA_RUNS='[{"name":"high-grove","driver":4,"level":1,"trail":true}]' production/tools/metrics "$WORK/forest" "$WORK/奶团飞车.app"
+NAIWA_RUNS='[{"name":"high-grove","driver":4,"level":1,"trail":true}]' production/tools/metrics "$WORK/forest" "$WORK/奶家国度.app"
 python3 production/tools/frame_report.py "$WORK/forest" --save --details
 ```
 
@@ -147,14 +176,14 @@ python3 production/tools/frame_report.py "$WORK/forest" --save --details
 把 `APP` 指向已解压的游戏。下例给测试进程独立的用户目录，并将音频采集点放在游戏输出衰减之前。测试程序使用 CoreAudio，只记录游戏混音。它依次触发 12 次 Q / E、静音、取消静音和起步。两次启动各自使用空白存档，保留系统的 Metal 缓存与音量设置。
 
 ```sh
-APP="$WORK/奶团飞车.app"
+APP="$WORK/奶家国度.app"
 for kind in standard desktop; do
   root="$WORK/start-$kind"
   mkdir -p "$root/home/Library/Application Support" "$root/home/Library/Logs"
   set -- --switch-check
   if [ "$kind" = desktop ]; then set -- "$@" --maximized; fi
   HOME="$root/home" CFFIXED_USER_HOME="$root/home" TAKES="$root" \
-    "$APP/Contents/MacOS/奶团飞车" --resolution 1440x810 --quit-after 2500 -- "$@"
+    "$APP/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$APP/Contents/Info.plist")" --resolution 1440x810 --quit-after 2500 -- "$@"
 done
 ```
 
@@ -178,10 +207,10 @@ python3 production/delivery/startup.py "$WORK/start-before" "$WORK/start-standar
 从没有预烘焙库的应用运行一次完整的 metrics，然后用这次测试独立生成的 shader_cache 建库。下面的编译路径需要与目标机相同的 M3、macOS 26、Metal 4、Xcode Metal 工具链和 libzstd。只在开发机上需要这些工具。
 
 ```sh
-export NAIWA_CATALOG="$WORK/default/profile/Library/Application Support/Godot/app_userdata/奶团飞车/shader_cache"
+export NAIWA_CATALOG="$WORK/default/profile/Library/Application Support/Godot/app_userdata/奶蛙飞车/shader_cache"
 export NAIWA_METALLIB="$WORK/air"
-production/tools/mac_build "$WORK/M3/奶团飞车.app"
-codesign --verify --deep --strict --verbose=2 "$WORK/M3/奶团飞车.app"
+production/tools/mac_build "$WORK/M3/奶家国度.app"
+codesign --verify --deep --strict --verbose=2 "$WORK/M3/奶家国度.app"
 ```
 
 脚本从实测命中的 MSL 离线编译 Apple 库，同时保留 MSL。写回前重新读取目录，逐项比较其余资源的摘要。内置库不能覆盖所有可能的渲染状态，系统仍要建立管线。不同 Mac 的实际启动时间与图形驱动缓存有关。交付目录中的性能数据只适用于注明的设备和设置。

@@ -4,14 +4,11 @@ extends CanvasLayer
 
 const Race = preload("res://race/race.gd")
 const Marks = preload("res://ui/markings.gd")
-const BODY = preload("res://ui/Rally500.ttf")
-const HEAD = preload("res://ui/Rally800.ttf")
-const NUM = preload("res://ui/ApexDisplay.ttf")
-const PAPER := Color("fffdf7")
-const ORANGE := Color("ff8041")
-const BOOST := Color("83e5eb")
+const PAPER := Color("fcf9ef")
+const ORANGE := Color("ff702f")
+const BOOST := Color("72f8e4")
 const DANGER := Color("ff6957")
-const INK := Color("101619")
+const INK := Color("101c26")
 const LIGHT := Color(.97,.982,.984,.84)
 const RULE := Color(.96,.97,.98,.23)
 
@@ -19,9 +16,11 @@ var enabled := false
 var active := false
 var auto_throttle := true
 
+var pitch := 0.0
 var steer := 0.0
 var throttle := false
 var brake := false
+var brake_cancelled := false
 var nitro := false
 var skill_held := false
 var alt_held := false
@@ -33,13 +32,46 @@ var panel: Control
 var marks: Marks
 var race
 var current := 1
+var countdown := 0.
 
-# Active touch fingers tracked inside control zones: finger_index -> String (control id)
+# A finger owns one control until release. Steering keeps capture outside the disc.
 var _fingers: Dictionary = {}
-# Cached layout rectangles updated on draw/resize
 var _zones: Dictionary = {}
-var _w := 1600.0
-var _h := 900.0
+var _icons: Dictionary = {}
+var _knob := Vector2.ZERO
+var _look_area := Rect2()
+var _look_origin := Vector2.ZERO
+var look := Vector2.ZERO
+var _cooling := {}
+var _flash_until := {}
+var sensitivity := 1
+var button_size := 1
+var performance := 1
+
+static func safe_area(view: Control) -> Rect2:
+	var full := Rect2(Vector2.ZERO,view.size)
+	if not (OS.has_feature("android") or OS.has_feature("ios")):
+		return full
+	var native := Rect2(DisplayServer.get_display_safe_area())
+	var window := Vector2(view.get_window().size)
+	if not native.has_area() or window.x<=0 or window.y<=0:
+		return full
+	var ratio := view.size/window
+	var safe := full.intersection(Rect2(native.position*ratio,native.size*ratio))
+	# Orientation can change a frame before the OS reports the new insets.
+	return safe if safe.size.x>view.size.x*.8 and safe.size.y>view.size.y*.8 else full
+
+func read(cfg: ConfigFile) -> void:
+	performance = clampi(cfg.get_value("touch","performance",1),0,2)
+	auto_throttle = cfg.get_value("touch","auto",true)
+	sensitivity = clampi(cfg.get_value("touch","sensitivity",1),0,2)
+	button_size = clampi(cfg.get_value("touch","size",1),0,2)
+
+func store_in(cfg: ConfigFile) -> void:
+	cfg.set_value("touch","performance",performance)
+	cfg.set_value("touch","auto",auto_throttle)
+	cfg.set_value("touch","sensitivity",sensitivity)
+	cfg.set_value("touch","size",button_size)
 
 static func is_touch_platform() -> bool:
 	return OS.has_feature("android") or OS.has_feature("ios") or OS.has_feature("mobile") or OS.get_environment("NAIWA_TOUCH") == "1"
@@ -58,12 +90,20 @@ func _ready() -> void:
 	panel.visible = false
 
 func _on_resized() -> void:
-	_compute_layout()
+	reset()
 	if panel.visible:
+		_compute_layout()
+		_recompute_state()
 		panel.queue_redraw()
 
 func reset() -> void:
+	brake_cancelled = brake
 	_fingers.clear()
+	look = Vector2.ZERO
+	_cooling.clear()
+	_flash_until.clear()
+	_knob = Vector2.ZERO
+	pitch = 0.0
 	steer = 0.0
 	throttle = false
 	brake = false
@@ -82,12 +122,12 @@ func set_active(show: bool, r = null) -> void:
 	if want != active:
 		active = want
 		if active:
+			_compute_layout()
 			_recompute_state()
 		else:
 			reset()
 	panel.visible = active
 	if active:
-		_compute_layout()
 		panel.queue_redraw()
 
 func consume_skill() -> bool:
@@ -101,235 +141,209 @@ func consume_alt() -> bool:
 	return v
 
 func _compute_layout() -> void:
-	if panel == null:
-		return
-	_w = maxf(640.0, panel.size.x)
-	_h = maxf(360.0, panel.size.y)
-	var mx := minf(68.0, _w * 0.036)
-	var my := minf(48.0, _h * 0.044)
-	var steer_w := 148.0
-	var steer_h := 132.0
-	var gap := 18.0
-	var steer_y := _h - my - steer_h
+	_layout(safe_area(panel))
 
-	_zones.clear()
-	# Left thumb: steering pads + utility pills above
-	_zones["left"] = Rect2(mx, steer_y, steer_w, steer_h)
-	_zones["right"] = Rect2(mx + steer_w + gap, steer_y, steer_w, steer_h)
-	_zones["auto"] = Rect2(mx, steer_y - 62.0, 152.0, 44.0)
-	_zones["reverse"] = Rect2(mx + 166.0, steer_y - 62.0, 112.0, 44.0)
+# The preview uses the selected event in the garage, and the actual run when paused.
+static func icons_for(driver: int,mode: int,game=null) -> Dictionary:
+	var icons := {"reverse":"mirror","nitro":"bolt","brake":"brake","gas":"gas"}
+	if mode==Race.Run.FREE:
+		icons.skill = "restart"
+	elif mode==Race.Run.LIGHT:
+		icons.skill = "finish"
+	elif game and game.solo and game.caps:
+		icons.skill = "magnet"
+	else:
+		icons.skill = Race.DRIVERS[driver].icon
+		if Race.DRIVERS[driver].alt!="": icons.alt = "cloud" if driver==0 else "rope"
+	return icons
 
-	# Right thumb: Brake + Gas on bottom row, Nitro + Skills above
-	var pad_w := 140.0
-	var pad_h := 120.0
-	var right_end := _w - mx
-	var bottom_y := _h - my - pad_h
-	_zones["gas"] = Rect2(right_end - pad_w, bottom_y, pad_w, pad_h)
-	_zones["brake"] = Rect2(right_end - pad_w * 2.0 - gap, bottom_y, pad_w, pad_h)
+func _layout(area: Rect2) -> void:
+	_icons = icons_for(current,race.run.mode if race else Race.Run.CLASSIC,race)
+	_zones = zones_for(area,current,_icons.has("alt"))
+	_look_area = Rect2(area.position+Vector2(area.size.x*.52,156.),Vector2(area.size.x*.48-28.,area.size.y*.65-156.))
 
-	var mid_h := 88.0
-	var mid_y := bottom_y - gap - mid_h
-	_zones["nitro"] = Rect2(right_end - pad_w, mid_y, pad_w, mid_h)
-	_zones["skill"] = Rect2(right_end - pad_w * 2.0 - gap, mid_y, pad_w, mid_h)
+func zones_for(area: Rect2,driver: int,extra: bool) -> Dictionary:
+	var zones := {}
+	var unit: float = [0.90,1.0,1.14][button_size]
+	var bottom := area.end.y - 46.
+	var edge := area.end.x - 52.
+	var radius := 149.*unit
+	var center := Vector2(area.position.x + 76.+radius,bottom-radius-12.)
+	_disc(zones,"stick",center,radius)
+	_disc(zones,"reverse",center+Vector2(-103.,-226.)*unit,54.*unit)
 
-	var cfg: Dictionary = Race.DRIVERS[current]
-	if cfg.alt != "":
-		_zones["alt"] = Rect2(right_end - pad_w * 2.0 - gap, mid_y - 14.0 - 70.0, pad_w, 70.0)
+	# Identical reach for the three core actions on both throttle presets.
+	var corner := Vector2(edge,bottom)
+	_disc(zones,"brake",corner-Vector2(315.,102.)*unit,84.*unit)
+	if not auto_throttle: _disc(zones,"gas",corner-Vector2(84.,78.)*unit,79.*unit)
+	_disc(zones,"nitro",corner-Vector2(166.,241.)*unit,85.*unit)
+	_disc(zones,"skill",corner-Vector2(83.,417.)*unit,75.*unit)
+	if extra and Race.DRIVERS[driver].alt!="":
+		_disc(zones,"alt",corner-Vector2(251.,407.)*unit,68.*unit)
+
+	return zones
+
+func _disc(zones: Dictionary,key: String,center: Vector2,radius: float) -> void:
+	var half := Vector2.ONE*radius
+	zones[key] = Rect2(center-half,half*2.)
+
+func _inside(key: String,pos: Vector2,margin: float) -> bool:
+	var disc: Rect2 = _zones[key]
+	return disc.get_center().distance_to(pos)<=disc.size.x*.5+margin
 
 func _hit_zone(pos: Vector2) -> String:
 	for key in _zones:
-		var r: Rect2 = _zones[key]
-		if r.grow(10.0).has_point(pos):
+		if _inside(key,pos,12. if key=="stick" else 7.):
 			return key
 	return ""
 
-func _to_canvas(pos: Vector2) -> Vector2:
-	return panel.get_global_transform_with_canvas().affine_inverse() * pos
+func _move_stick(pos: Vector2) -> void:
+	var rect: Rect2 = _zones.stick
+	var offset := (pos-rect.get_center())/(rect.size.x*.35)
+	_knob = offset.limit_length()
+	pitch = signf(offset.y)*smoothstep(.14,.95,absf(offset.y))
+	# Vertical movement follows the thumb but cannot weaken a deliberate turn.
+	var x := clampf((absf(offset.x)-.08)/.92,0.,1.)
+	var curve: float = [.75,.45,.12][sensitivity]
+	steer = signf(offset.x)*lerpf(x,x*x,curve)
+
+# Shape the thumb axis before networking. The host uses the same tyre
+# physics and charge thresholds for every controller.
+func driving_steer() -> float:
+	if not brake or not race or race.me.air or race.me.charging: return steer
+	var c: Dictionary = race.me
+	if c.drift<=0. and Race.Flight.can_charge(c) and absf(steer)<.42: return steer
+	var axis := absf(steer)
+	if axis<.08: return 0.
+	var aim := minf(1.,axis+.105*sin(PI*axis))
+	if c.drift>0 and steer*c.drift_dir>0.:
+		aim *= 1.-.38*smoothstep(.34,.84,c.strain)
+	return signf(steer)*aim
 
 func _input(e: InputEvent) -> void:
-	if not active:
+	if not active or not (e is InputEventScreenTouch or e is InputEventScreenDrag):
 		return
-	if e is InputEventScreenTouch:
-		var pos := _to_canvas(e.position)
-		if e.pressed:
-			var hit := _hit_zone(pos)
-			if hit == "":
-				return
-			if hit == "auto":
-				auto_throttle = not auto_throttle
-				_recompute_state()
-				panel.queue_redraw()
-				get_viewport().set_input_as_handled()
-				return
-			_fingers[e.index] = hit
-			if hit == "skill":
-				skill_latched = true
-			elif hit == "alt":
-				alt_latched = true
-			_recompute_state()
-			panel.queue_redraw()
-			get_viewport().set_input_as_handled()
-		else:
-			if _fingers.has(e.index):
-				_fingers.erase(e.index)
-				_recompute_state()
-				panel.queue_redraw()
-				get_viewport().set_input_as_handled()
-	elif e is InputEventScreenDrag:
-		if not _fingers.has(e.index):
-			return
-		var pos := _to_canvas(e.position)
-		var prev: String = _fingers[e.index]
+	var pos: Vector2 = panel.get_global_transform_with_canvas().affine_inverse()*e.position
+	if e is InputEventScreenTouch and e.pressed and not e.canceled:
 		var hit := _hit_zone(pos)
-		# Allow smooth thumb sliding between left and right steering pads
-		if prev in ["left", "right"]:
-			if hit in ["left", "right"]:
-				_fingers[e.index] = hit
-			else:
-				var left_r: Rect2 = _zones["left"]
-				var right_r: Rect2 = _zones["right"]
-				var mid_x := (left_r.end.x + right_r.position.x) * 0.5
-				if pos.x < right_r.end.x + 80.0 and pos.y > left_r.position.y - 80.0:
-					_fingers[e.index] = "left" if pos.x < mid_x else "right"
-				else:
-					_fingers.erase(e.index)
-		elif hit != prev and hit != "auto":
-			if hit != "":
-				_fingers[e.index] = hit
-				if hit == "skill":
-					skill_latched = true
-				elif hit == "alt":
-					alt_latched = true
-			else:
-				_fingers.erase(e.index)
-		_recompute_state()
-		panel.queue_redraw()
-		get_viewport().set_input_as_handled()
+		if hit.is_empty() and _look_area.has_point(pos) and not _is_pressed("look"):
+			hit = "look"
+			_look_origin = pos
+		if hit.is_empty() or _is_pressed(hit):
+			return
+		_fingers[e.index] = hit
+		if hit=="stick": _move_stick(pos)
+		if hit=="skill": skill_latched = true
+		if hit=="alt": alt_latched = true
+	elif not _fingers.has(e.index):
+		return
+	elif e is InputEventScreenDrag:
+		if _fingers[e.index]=="stick":
+			_move_stick(pos)
+		elif _fingers[e.index]=="look":
+			var drag := pos-_look_origin
+			look = Vector2(clampf(drag.x/370.,-1.,1.),clampf(drag.y/260.,-1.,1.)) if drag.length()>9. else Vector2.ZERO
+		elif not _inside(_fingers[e.index],pos,38.):
+			if _fingers[e.index]=="brake": brake_cancelled = true
+			_fingers.erase(e.index)
+	else:
+		var hit: String = _fingers[e.index]
+		_fingers.erase(e.index)
+		if hit=="look":look = Vector2.ZERO
+		if hit=="stick":
+			_knob = Vector2.ZERO
+			pitch = 0.0
+			steer = 0.
+		if e.canceled:
+			if hit=="brake": brake_cancelled = true
+			if hit=="skill": skill_latched = false
+			if hit=="alt": alt_latched = false
+	_recompute_state()
+	panel.queue_redraw()
+	get_viewport().set_input_as_handled()
+
+func consume_cancel() -> bool:
+	var value := brake_cancelled
+	brake_cancelled = false
+	return value
+
+func cancel_look() -> void:
+	look = Vector2.ZERO
+	for index in _fingers.keys():
+		if _fingers[index]=="look": _fingers.erase(index)
 
 func _recompute_state() -> void:
-	var left_on := false
-	var right_on := false
-	var gas_on := false
-	var brake_on := false
-	var nitro_on := false
-	var sk_on := false
-	var alt_on := false
-	var rev_on := false
-	for zone in _fingers.values():
-		match zone:
-			"left": left_on = true
-			"right": right_on = true
-			"gas": gas_on = true
-			"brake": brake_on = true
-			"nitro": nitro_on = true
-			"skill": sk_on = true
-			"alt": alt_on = true
-			"reverse": rev_on = true
-	steer = float(right_on) - float(left_on)
-	brake = brake_on
-	throttle = (auto_throttle and not brake_on) or gas_on
-	nitro = nitro_on
-	skill_held = sk_on
-	alt_held = alt_on
-	reverse = rev_on
+	brake = _is_pressed("brake")
+	throttle = not brake and (auto_throttle or _is_pressed("gas"))
+	nitro = _is_pressed("nitro")
+	skill_held = _is_pressed("skill")
+	alt_held = _is_pressed("alt")
+	reverse = _is_pressed("reverse")
 
 func _is_pressed(zone: String) -> bool:
 	return zone in _fingers.values()
 
-func _slab(r: Rect2, fill: Color, border: Color, cut := 12.0) -> void:
-	var pts := PackedVector2Array([
-		Vector2(r.position.x, r.position.y),
-		Vector2(r.end.x, r.position.y),
-		Vector2(r.end.x, r.end.y - cut),
-		Vector2(r.end.x - cut, r.end.y),
-		Vector2(r.position.x, r.end.y),
-	])
-	panel.draw_colored_polygon(pts, fill)
-	var outline := pts.duplicate()
-	outline.append(pts[0])
-	panel.draw_polyline(outline, border, 2.0, true)
-
-func _label(cx: float, cy: float, text: String, size: int, color: Color, font: Font = HEAD) -> void:
-	var w_txt := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-	var base := cy + (font.get_ascent(size) - font.get_descent(size)) * 0.44
-	panel.draw_string(font, Vector2(cx - w_txt * 0.5, base), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
-
-func _draw_chevron(cx: float, cy: float, dir: float, color: Color, scale := 18.0) -> void:
-	var pts := PackedVector2Array([
-		Vector2(cx - dir * scale * 0.45, cy - scale * 0.72),
-		Vector2(cx + dir * scale * 0.55, cy),
-		Vector2(cx - dir * scale * 0.45, cy + scale * 0.72),
-	])
-	panel.draw_polyline(pts, color, 4.5, true)
-
 func _draw_controls() -> void:
-	if not active or race == null:
-		return
+	if not active or race==null: return
 	var c: Dictionary = race.me
 	var cfg: Dictionary = Race.DRIVERS[current]
-	var busy: bool = c.jam > 0.0 or c.stun > 0.0
-
-	# Left / Right steering
-	for side in ["left", "right"]:
-		var r: Rect2 = _zones[side]
-		var on := _is_pressed(side)
-		_slab(r, Color(ORANGE, 0.42) if on else Color(INK, 0.48), ORANGE if on else Color(PAPER, 0.34), 14.0)
-		var mid := r.get_center()
-		_draw_chevron(mid.x, mid.y - 8.0, -1.0 if side == "left" else 1.0, PAPER if on else LIGHT, 20.0)
-		_label(mid.x, r.end.y - 26.0, "左转" if side == "left" else "右转", 17, PAPER if on else LIGHT, HEAD)
-
-	# Auto-throttle & Reverse pills
-	var auto_r: Rect2 = _zones["auto"]
-	_slab(auto_r, Color(ORANGE, 0.28) if auto_throttle else Color(INK, 0.46), ORANGE if auto_throttle else Color(PAPER, 0.28), 8.0)
-	_label(auto_r.get_center().x, auto_r.get_center().y, "自动油门 开" if auto_throttle else "自动油门 关", 16, PAPER if auto_throttle else LIGHT, HEAD)
-
-	var rev_r: Rect2 = _zones["reverse"]
-	var rev_on := _is_pressed("reverse")
-	_slab(rev_r, Color(ORANGE, 0.38) if rev_on else Color(INK, 0.46), ORANGE if rev_on else Color(PAPER, 0.28), 8.0)
-	_label(rev_r.get_center().x, rev_r.get_center().y, "回望", 16, PAPER if rev_on else LIGHT, HEAD)
-
-	# Brake / Drift
-	var brake_r: Rect2 = _zones["brake"]
-	var brake_on := _is_pressed("brake")
-	_slab(brake_r, Color(DANGER, 0.45) if brake_on else Color(INK, 0.48), DANGER if brake_on else Color(PAPER, 0.34), 14.0)
-	_label(brake_r.get_center().x, brake_r.get_center().y - 10.0, "刹车", 24, PAPER, HEAD)
-	_label(brake_r.get_center().x, brake_r.get_center().y + 22.0, "转向漂移", 14, PAPER if brake_on else LIGHT, BODY)
-
-	# Gas
-	var gas_r: Rect2 = _zones["gas"]
-	var gas_on := _is_pressed("gas") or (auto_throttle and not brake_on)
-	_slab(gas_r, Color(ORANGE, 0.42 if _is_pressed("gas") else 0.24) if gas_on else Color(INK, 0.48), ORANGE if gas_on else Color(PAPER, 0.34), 14.0)
-	_label(gas_r.get_center().x, gas_r.get_center().y - 10.0, "加速", 24, PAPER, HEAD)
-	_label(gas_r.get_center().x, gas_r.get_center().y + 22.0, "自动中" if (auto_throttle and not brake_on) else "按住", 14, PAPER if gas_on else LIGHT, BODY)
-
-	# Nitro
-	var nitro_r: Rect2 = _zones["nitro"]
-	var energy := clampf(float(c.energy) * 0.01, 0.0, 1.0)
-	var nitro_active: bool = _is_pressed("nitro") or c.nitro or c.boost > 0.0
-	_slab(nitro_r, Color(BOOST, 0.35) if nitro_active else Color(INK, 0.52), BOOST if (nitro_active or energy > 0.15) else Color(PAPER, 0.28), 10.0)
-	panel.draw_rect(Rect2(nitro_r.position.x + 8.0, nitro_r.end.y - 10.0, (nitro_r.size.x - 16.0), 4.0), RULE)
-	panel.draw_rect(Rect2(nitro_r.position.x + 8.0, nitro_r.end.y - 10.0, (nitro_r.size.x - 16.0) * energy, 4.0), BOOST)
-	marks.icon("bolt", nitro_r.position.x + 28.0, nitro_r.get_center().y - 4.0, 24.0, BOOST if energy > 0.05 else LIGHT)
-	_label(nitro_r.get_center().x + 12.0, nitro_r.get_center().y - 6.0, "氮气", 22, PAPER if energy > 0.05 else LIGHT, HEAD)
-
-	# Primary skill
-	_draw_skill_button(_zones["skill"], cfg.skill, cfg.icon, float(c.cd), float(cfg.cd), busy, _is_pressed("skill"))
-
-	# Secondary skill (if driver has one)
-	if _zones.has("alt"):
-		var alt_icon := "smoke" if current == 0 else "rope"
-		_draw_skill_button(_zones["alt"], cfg.alt, alt_icon, float(c.second), float(cfg.cool), busy, _is_pressed("alt"))
-
-func _draw_skill_button(r: Rect2, title: String, icon: String, cool: float, duration: float, busy: bool, held: bool) -> void:
-	var ready := cool <= 0.0 and not busy
-	var fill := clampf(1.0 - cool / maxf(0.1, duration), 0.0, 1.0)
-	var bg := Color(ORANGE, 0.45) if (held and ready) else Color(INK, 0.58 if ready else 0.44)
-	var bd := ORANGE if ready else Color(PAPER, 0.25)
-	_slab(r, bg, bd, 10.0)
-	panel.draw_rect(Rect2(r.position.x + 8.0, r.end.y - 9.0, r.size.x - 16.0, 3.5), RULE)
-	panel.draw_rect(Rect2(r.position.x + 8.0, r.end.y - 9.0, (r.size.x - 16.0) * fill, 3.5), ORANGE if ready else LIGHT)
-	marks.icon(icon, r.position.x + 26.0, r.get_center().y - 4.0, 24.0, ORANGE if ready else LIGHT)
-	if cool > 0.0:
-		_label(r.get_center().x + 14.0, r.get_center().y - 4.0, "%.1fs" % maxf(0.1, cool), 21, PAPER, NUM)
+	var disc: Rect2 = _zones.stick
+	var center := disc.get_center()
+	var radius := disc.size.x*.5
+	var held := _is_pressed("stick")
+	panel.draw_circle(center,radius,Color(INK,.18),true,-1.,true)
+	panel.draw_arc(center,radius,0.,TAU,96,ORANGE if held else Color(PAPER,.55),3.,true)
+	var knob := center+_knob*radius*.68
+	panel.draw_circle(knob,radius*.34,ORANGE if held else Color(PAPER,.43),true,-1.,true)
+	panel.draw_arc(knob,radius*.34,0.,TAU,48,PAPER,2.,true)
+	_button("reverse")
+	var zone: bool = c.charging or (c.pop==0 and Race.Flight.can_charge(c))
+	var progress: float = c.charge if zone else Race.Handling.progress(c)
+	_button("brake",ORANGE if progress>0. else PAPER,progress if progress>0. else -1.)
+	if _zones.has("gas"): _button("gas")
+	var ready: bool = race.caps and c.foam==Race.Caps.FULL
+	var energy: float = 1. if ready else c.overdrive/c.can_time if c.overdrive>0. else c.energy*.01
+	var launch := countdown>0. and countdown<=.72
+	_button("nitro",DANGER if c.nitro_empty else BOOST,energy,ready or launch)
+	if race.run.mode==Race.Run.FREE:
+		_button("skill")
+	elif race.run.lights:
+		var lights = race.run.lights
+		if lights.index>=lights.rows.size(): return
+		_button("skill",BOOST,minf(1.,c.energy/Race.Run.LightRun.COST),lights.widened,c.energy<Race.Run.LightRun.COST)
+	elif race.solo and race.caps:
+		_skill("skill",c.cd,c.magnet_cd,c.energy<25.,c.magnet>0.)
 	else:
-		_label(r.get_center().x + 14.0, r.get_center().y - 4.0, title, 18, PAPER if ready else LIGHT, HEAD)
+		var busy: bool = c.jam>0. or c.stun>0. or c.crash>0.
+		_skill("skill",c.cd,cfg.cd,busy)
+		if _zones.has("alt"): _skill("alt",c.second,cfg.cool,busy)
+
+# Rings carry charge and cooldown even when a button is held. Never move its hit region.
+func _button(key: String,accent:=PAPER,progress:=-1.,charged:=false,disabled:=false) -> void:
+	var box: Rect2 = _zones[key]
+	var center := box.get_center()
+	var on := _is_pressed(key)
+	var radius := box.size.x*(.47 if on else .5)
+	var base := Color("0a1a29",.58)
+	var bright := on or charged
+	var fill := ORANGE if on else BOOST if charged else base
+	var ink := INK if bright else Color(PAPER,.42) if disabled else accent
+	if countdown>0. and key!="nitro":
+		fill.a *= .65
+		ink.a *= .66
+	panel.draw_circle(center,radius,fill,true,-1.,true)
+	panel.draw_arc(center,radius,0.,TAU,80,Color(accent,.44),2.4,true)
+	if progress>0.:
+		panel.draw_arc(center,radius-1.,-PI*.5,-PI*.5+TAU*minf(progress,1.),80,INK if bright else accent,5.5,true)
+	var pulse: float = (_flash_until.get(key,0.)-race.time)/.32
+	if pulse>0. or charged:
+		panel.draw_arc(center,radius+6.,0.,TAU,80,Color(BOOST,pulse if pulse>0. else .5+.25*sin(race.time*6.)),4.,true)
+	marks.icon(_icons[key],center.x,center.y,radius*(1.16 if key in ["nitro","reverse"] else 1.10),ink)
+	if disabled and on: panel.draw_line(center-Vector2(.45,-.45)*radius,center+Vector2(.45,-.45)*radius,DANGER,5.,true)
+
+func _skill(key: String,cool: float,duration: float,busy: bool,charged:=false) -> void:
+	var ready := cool<=0. and not busy
+	if ready and _cooling.get(key,false): _flash_until[key] = race.time+.32
+	_cooling[key] = not ready
+	var progress := clampf(1.-cool/maxf(.01,duration),0.,1.) if cool>0. else -1.
+	_button(key,BOOST if cool>0. else PAPER,progress,charged,not ready)

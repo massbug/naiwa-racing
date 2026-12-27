@@ -6,17 +6,19 @@ signal cut(index:int)
 
 const Race = preload("res://race/race.gd")
 const Track = preload("res://race/track.gd")
-# Seconds, featured driver, start, speed, then [driver, lane, stagger].
+# Seconds, featured driver, start, speed, [driver, lane, stagger], forest, evening.
+# Keep all approach marks clear of jump lips. The timeline and hit cues
+# stay independent of the frame rate and of the player's selected track.
 const CLIPS := [
-	[2.3,1,0,9,[[3,5,0],[4,2.5,0],[1,0,0],[0,-2.5,0],[2,-5,0]]],
-	[2.8,0,43,17,[[0,1.28,0],[1,-1.25,1]]],
-	[4.9,1,76,14,[[1,0,0],[0,1.15,12]]],
-	[2.9,2,20,16,[[2,0.5,0],[3,-1.2,7]]],
-	[3.3,3,62,15,[[2,-2.0,-3],[3,0.1,0]]],
-	[2.9,0,66,22,[[0,-0.3,0],[3,1.1,-16],[2,-1.2,-16]]],
-	[4.1,0,24,12,[[0,0.38,0],[2,-0.78,-4]]],
-	[2.5,4,Track.GATE-22,19,[[4,0,0]]],
-	[2.3,4,2369,21,[[4,-0.35,0],[2,1.45,-18]]]
+	[2.3,2,0,9,[[3,5,0],[4,2.5,0],[2,0,0],[0,-2.5,0],[1,-5,0]],false,false],
+	[2.8,0,55,37,[[0,1.28,0],[1,-1.25,1]],false,false],
+	[4.9,1,88,14,[[1,0,0],[0,1.15,12]],false,false],
+	[2.9,2,251,22,[[2,0.5,0],[3,-1.2,7]],true,false],
+	[3.3,3,1714,22,[[2,-2.0,-3],[3,0.1,0]],true,false],
+	[2.9,0,1270,35,[[0,-0.3,0],[3,1.1,-16],[2,-1.2,-16]],false,true],
+	[4.1,0,442,17,[[0,0.38,0],[2,-0.78,-4]],true,true],
+	[2.5,4,Track.GATE-31,45,[[4,0,0]],false,false],
+	[2.3,4,2313,45,[[4,-0.35,0],[2,1.45,-18]],false,true]
 ]
 
 var race := Race.new()
@@ -26,6 +28,7 @@ var t := 0.0
 var time := 0.0
 var length := 0.0
 var done := false
+var evening := false
 var _duration := 0.0
 var _previous := 0.0
 
@@ -46,8 +49,10 @@ func _next() -> void:
 	_previous = 0.0
 	var clip: Array = CLIPS[index]
 	_duration = clip[0]
-	race.setup(clip[1],false,false,647)
+	race.setup(clip[1],clip[5],false,647)
+	evening = clip[6]
 	race.exhibition = true
+	race.laps = 1
 	for c in race.cars:
 		c.off = true
 		c.out = true
@@ -143,7 +148,7 @@ func _play(dt:float) -> void:
 			c.s += t*4
 	match index:
 		0:
-			_eye(boat,24.4-1.87*age,-0.18+0.6*age,0.804+0.13*age,1.256,16.94)
+			_eye(frog,24.4-1.87*age,-0.18+0.6*age,0.804+0.13*age,1.256,16.94)
 		1:
 			_cue(mouse,0.75)
 			_eye(mouse,4.9,-3.74+1.36*age,1.64,1.25,39,-0.6,-0.82)
@@ -160,11 +165,11 @@ func _play(dt:float) -> void:
 				_eye(boat,5.35-0.71*smoothstep(3.3,4.9,t),-0.43,1.17,0.86,29)
 		3:
 			_cue(soy,0.49)
-			_eye(frog,1.56,-5.39+0.47*age,1.63,1.32,38,0.42)
+			_eye(frog,3.86-1.34*age,-3.17+0.35*age,1.58,1.32,43,-0.28)
 		4:
 			_cue(frog,0.56)
 			if t<1.09:
-				_eye(frog,2.48,-4.28,1.51,1.29,39)
+				_eye(frog,-4.15+0.66*age,2.62,1.83,1.21,46,2.37,0.71)
 			else:
 				_eye(soy,6.69+0.39*t,2.2+0.54*age,1.19,0.99,34,0,-0.58)
 		5:
@@ -178,9 +183,9 @@ func _play(dt:float) -> void:
 		6:
 			_cue(frog,0.61,true)
 			if t<0.84:
-				_eye(frog,2.59,3.7,1.47,1.38,37)
+				_eye(frog,2.82,3.45,1.47,1.38,37)
 			elif t<1.98:
-				_eye(mouse,4.62,-4.16,2.13,1.53,42,-1.17)
+				_eye(mouse,5.28,-3.03,2.13,1.53,42,-1.17)
 			else:
 				var fall:=smoothstep(2.37,3.17,t)
 				var watch:=smoothstep(3.15,4.1,t)
@@ -190,7 +195,7 @@ func _play(dt:float) -> void:
 			if not race.open and me.s>Track.GATE:
 				race.open = true
 				race.event.emit("gate",me,null)
-			_eye(me,-5.57,-1.03,1.56,1,48,1.6)
+			_eye(me,-5.38-1.5*age,-1.03+age,1.28+.76*age,1,52+7*age,1.6)
 		8:
 			_eye(me,6.89,1.34-age*2.5,1,1.08,31)
 	race.duel.tick(race,dt)

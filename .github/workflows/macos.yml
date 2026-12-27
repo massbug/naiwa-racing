@@ -1,14 +1,14 @@
-name: Build, notarize and release Milky Rally
-run-name: macOS · ${{ inputs.mode }} · ${{ inputs.version }}
+name: 奶家国度
+run-name: 奶家国度 · ${{ inputs.mode }} · ${{ inputs.version }}
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version to build or verify (e.g. 2.0.1)'
+        description: 'Version to build or verify (e.g. 2.1.0)'
         type: string
         required: true
       mode:
-        description: 'Release both signed DMGs, build unsigned exports, or verify an existing release'
+        description: 'Publish all platforms, build macOS, or verify an existing release'
         type: choice
         options: [release, build, verify]
         default: release
@@ -49,7 +49,7 @@ jobs:
     needs: prepare
     if: inputs.mode == 'verify'
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 25
     permissions:
       actions: read
       contents: read
@@ -64,12 +64,46 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 -B production/macos/release.py audit
 
+  windows:
+    needs: prepare
+    if: inputs.mode == 'release'
+    uses: ./.github/workflows/windows.yml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+
+  android:
+    needs: prepare
+    if: inputs.mode == 'release'
+    uses: ./.github/workflows/android.yml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+
+  draft:
+    name: Stage draft for the locally signed Android package
+    needs: [prepare, android]
+    if: inputs.mode == 'release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: production/macos
+          persist-credentials: false
+      - name: Reserve a draft for this run only
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          FROM_TAG: ${{ needs.prepare.outputs.from_tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B production/macos/release.py stage
+
   build:
     needs: prepare
     if: inputs.mode != 'verify'
     name: Godot 4.7.2 · test and export
     runs-on: macos-15
-    timeout-minutes: 55
+    timeout-minutes: 90
     outputs:
       build_attempt: ${{ steps.seal.outputs.attempt }}
       m3: ${{ steps.seal.outputs.m3 }}
@@ -169,11 +203,11 @@ jobs:
           compression-level: 0
 
   publish:
-    name: Publish both notarized installers
-    needs: [prepare, build, sign]
+    name: Publish verified macOS, Windows and Android packages
+    needs: [prepare, build, sign, windows, android, draft]
     if: inputs.mode == 'release' && github.ref == 'refs/heads/main' && github.repository == 'massbug/naiwa-racing'
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 25
     permissions:
       contents: write
     steps:
@@ -193,12 +227,20 @@ jobs:
           name: NaiwaRacing-macOS-universal-${{ needs.build.outputs.build_attempt }}
           path: ${{ runner.temp }}/signed/universal
           digest-mismatch: error
-      - name: Match both receipts, stage a draft, verify uploaded hashes and publish
+      - name: Fetch the Windows archive from this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: NaiwaRacing-Windows-x86_64-${{ needs.prepare.outputs.version }}
+          path: ${{ runner.temp }}/signed
+          digest-mismatch: error
+      - name: Verify receipts, Windows archive, signed Android payload and public hashes
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.prepare.outputs.version }}
           FROM_TAG: ${{ needs.prepare.outputs.from_tag }}
           GAME_SHA256: ${{ needs.build.outputs.game }}
+          WINDOWS_SHA256: ${{ needs.windows.outputs.digest }}
+          ANDROID_PAYLOAD: ${{ needs.android.outputs.digest }}
           EXPECTED_TEAM: ${{ vars.APPLE_TEAM_ID }}
           EXPECTED_CERT: ${{ vars.APPLE_SIGNING_IDENTITY }}
         run: python3 -B production/macos/release.py publish

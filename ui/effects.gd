@@ -18,6 +18,9 @@ var lamp_time := [0.,0.]
 var lamp_power := [0.,0.]
 var clock := 0.
 var last_tick := -1
+var trails: Array = [[],[],[],[],[]]
+var exhaust:=ShaderMaterial.new()
+const Handling=preload("res://race/handling.gd")
 const GOLD := Color(1.,.48,.095)
 const COAL := Color(.122,.114,.102)
 const PLUME=preload("res://runtime/effects/puffs.gdshader")
@@ -47,7 +50,30 @@ func _ready() -> void:
  _make("ring",ring,40,.55,.05)
  _make("spray",sphere,270,.12,.25)
  _make("ember",BoxMesh.new(),254,.55,.04,true)
+ _make("spark",BoxMesh.new(),190)
+ var sparks:=ShaderMaterial.new()
+ sparks.shader=preload("res://runtime/effects/skid.gdshader")
+ get_node("spark").material_override=sparks
+ get_node("spark").cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  _make("cloud",QuadMesh.new(),235)
+ _make("paper",BoxMesh.new(),150)
+ _make("foam",sphere,145,.24,.07)
+ var fizz:=ShaderMaterial.new()
+ fizz.shader=preload("res://runtime/effects/foam.gdshader")
+ get_node("foam").material_override=fizz
+ get_node("foam").cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ _make("jet",QuadMesh.new(),196)
+ exhaust.shader=preload("res://runtime/effects/jet.gdshader")
+ exhaust.set_shader_parameter("billow",preload("res://landscape/materials/weather.png"))
+ get_node("jet").material_override=exhaust
+ get_node("jet").cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ _make("wake",BoxMesh.new(),128)
+ var wind:MultiMeshInstance3D=get_node("wake")
+ wind.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ wind.material_override.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+ wind.material_override.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+ get_node("paper").material_override.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+ get_node("paper").cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  for j in 2:
   var light:=OmniLight3D.new()
   light.light_color=Color("ff913f")
@@ -67,7 +93,7 @@ func _make(key:String,mesh:Mesh,capacity:int,rough:=.4,metal:=0.,bright:=false) 
  var b:=MultiMesh.new()
  b.transform_format=MultiMesh.TRANSFORM_3D
  b.use_colors=true
- b.use_custom_data=key=="cloud"
+ b.use_custom_data=key=="cloud" or key=="jet"
  b.instance_count=capacity
  b.visible_instance_count=0
  b.mesh=mesh
@@ -111,6 +137,7 @@ func reset() -> void:
  debris.reset()
  particles.clear()
  bursts.clear()
+ for path in trails:path.clear()
  for b in batches.values(): b.visible_instance_count=0
  for lamp in lamps: lamp.visible=false
  lamp_time=[0.,0.]
@@ -185,6 +212,44 @@ func event(kind:String,c:Dictionary,info:Variant,r) -> void:
  var n:Vector3=Basis.from_euler(r.track.rotation(c.s,c.alt)).y
  var p:=base+Vector3.UP*(.92+float(c.height))
  match kind:
+  "pop","rocket","smash","orange","cap","magnet","triple":
+   if c.bot and absf(c.s-r.me.s)>20.:return
+   var juice:=kind in ["smash","orange"]
+   var picking:=kind in ["cap","triple"]
+   if picking and c.bot:return
+   var tint:=Color("ff9c23") if juice else Color("ffdc58") if picking and not info.star else Color("26f5de")
+   var axes:=Basis.from_euler(r.track.rotation(c.s,c.alt))
+   var amount:=36 if juice else 5 if kind=="cap" else 13 if picking else 23
+   if c.bot or quality==2:amount=ceili(amount*.58)
+   if picking:p=r.track.pose(info.s,info.u,info.alt,info.height)
+   for i in amount:
+    var t:=i*2.39996
+    var ray:Vector3=axes.x*cos(t)+axes.y*sin(t)
+    var pos:Vector3=p+ray*(.52 if picking else .86)
+    var push:float=6. if picking else 11.
+    var vel:Vector3=ray*rng.randf_range(.36,1.)*push-axes.z*c.v*rng.randf_range(.4,1.05)
+    var col:=tint.lerp(Color.WHITE,rng.randf_range(.0,.62))
+    _particle("foam",pos,vel,rng.randf_range(.19,.47),rng.randf_range(.08,.29)*(.5 if picking else 1.),col,base,n)
+   if juice:
+    _spray("spray",p,base,n,18,10.,tint)
+   if kind in ["pop","smash","rocket"]:
+    for i in (10 if c.bot else 22):
+     var speed:=rng.randf_range(3.,10.)
+     var vel:Vector3=axes.x*(speed*pow(-1.,i))+axes.y*rng.randf_range(.2,7.)-axes.z*c.v*.73
+     _particle("paper",p,vel,rng.randf_range(.26,.65),rng.randf_range(.06,.16),tint if i%2 else GOLD,base,n)
+  "line","light":
+   if c.bot or r.exhibition:return
+   var goal:=kind=="line"
+   var festive:Color=GOLD if goal or info.gold else Color("34dcff")
+   var axis:=Basis.from_euler(r.track.rotation(c.s,c.alt))
+   for j in (110 if goal else 24):
+    var side:float=1. if j%2==0 else -1.
+    var spread:=side*(4.3 if goal else 1.5)
+    var start:=p+axis.x*spread-axis.z*rng.randf_range(.1,4.)
+    var velocity:=axis.y*rng.randf_range(3.,10. if goal else 6.)-axis.x*spread*rng.randf_range(.42,1.6)
+    velocity-=axis.z*rng.randf_range(-4.,6. if goal else 19.)
+    var shade:Color=[festive,Color("ffe8ab"),Color("42d5ef") if goal else festive,Color.WHITE][j%4]
+    _particle("paper",start,velocity,1.95 if goal else .49,rng.randf_range(.051,.116),shade,base,n)
   "launch":
    if info.kind=="pair":
     bursts.append({"c":c,"side":info.side,"age":0.})
@@ -220,6 +285,11 @@ func event(kind:String,c:Dictionary,info:Variant,r) -> void:
    _spray("piece",p,base,n,35,11.,Color("703d21"))
    _spray("ember",p,base,n,37,15.,GOLD)
    _spray("haze",p,base,n,9,6.,Color(.42,.31,.22,.55))
+  "snow":
+   _spray("haze",p,base,n,9,5.1,Color(.79,.88,.97,.47))
+   _spray("spray",p,base,n,14,5.8,Color("def3fa"))
+  "land":
+   if c.landing==3:_spray("ember",base+n*.24,base,n,9,5.,GOLD)
   "wall","hit","jam":
    if kind=="hit" and info.kind in ["balloon","soda"]: return
    if kind=="wall":
@@ -237,8 +307,37 @@ func event(kind:String,c:Dictionary,info:Variant,r) -> void:
     _light(p,4.,.128)
     _spray("ember",p,base,n,14,10.,GOLD)
     _spray("fire",p,base,n,3,3.,Color(1,1,1,.64))
-  "land","drift":
+  "drift_stage","drift":
+   if absf(c.s-r.me.s)<36. and not c.air:
+    _tyres(r,c,Basis.from_euler(r.track.rotation(c.s,c.alt)),c.release_tier if kind=="drift" else int(info),true)
+  "land":
    _spray("haze",base+Vector3.UP*.13,base,n,7,4.,Color(.43,.32,.22,.34) if r.forest else Color(.55,.56,.59,.23))
+
+# Rear tyre contact points, including the yaw of the chassis. Sparks
+# inherit forward speed, then slow down independently on the road.
+func _tyres(r,c:Dictionary,axes:Basis,tier:int,burst:bool) -> void:
+ var rear:float=marks.Ground.REAR[c.idx]
+ var yaw:float=c.yaw
+ var origin:Vector3=r.track.pose(c.s,c.u,c.alt,c.height+.095)
+ var wheel:=axes*Basis(Vector3.UP,-yaw)
+ var sparse:bool=c.bot or quality==2
+ var dust:=Color(.58,.61,.65,.29)
+ if c.surface in ["powder","ice","snow"]:dust=Color(.77,.9,1.,.48)
+ elif c.surface in ["mud","grass","gravel"]:dust=Color(.43,.25,.105,.38)
+ if c.get("wetness",0.)>.36:dust=Color(.57,.74,.81,.27)
+ for side in [-1,1]:
+  var point:Vector3=origin+wheel.z*rear+wheel.x*side*marks.Ground.AXLES[c.idx]
+  var wash:Vector3=axes.x*(side*1.36-c.vu*.17)+axes.y*.72-axes.z*c.v*.16
+  if burst or not sparse or last_tick%2==0:
+   _particle("haze",point,wash,.39 if sparse else .54,1.08+.22*tier,dust,point,axes.y)
+  if tier<=0:continue
+  var tone:Color=Handling.TINT[tier]
+  var count:int=(4+tier*2 if burst else 1+int(tier==3))
+  if sparse:count=ceili(count*.55)
+  for i in count:
+   var vel:Vector3=axes.y*rng.randf_range(1.2,3.6)+axes.x*(side*rng.randf_range(.8,4.)-c.vu*.12)-axes.z*c.v*rng.randf_range(.28,.74)
+   var ttl:=rng.randf_range(.10,.18)+.025*tier
+   _particle("spark",point,vel,ttl,rng.randf_range(.027,.049),tone,point,axes.y)
 
 func _advance_particle(q:Dictionary,dt:float) -> void:
  q.age+=dt
@@ -247,7 +346,28 @@ func _advance_particle(q:Dictionary,dt:float) -> void:
  var col:Color=q.col
  var v:Vector3=q.v
  var p:Vector3=q.p
- if q.k=="haze" or q.k=="fire":
+ if q.k=="spark":
+  v=(v-Vector3.UP*dt*20.)*exp(-dt*3.6)
+  p+=v*dt
+  var h:float=(p-q.base).dot(q.n)
+  if h<0.:
+   p-=q.n*h
+   v=v.bounce(q.n)*.51
+  _line("spark",p,p+v*.028,d*(1.-smoothstep(.38,1.,f)),col)
+ elif q.k=="foam":
+  v*=exp(-dt*.62)
+  v.y-=dt*4.
+  p+=v*dt
+  d*=1.-smoothstep(.23,1.,f)
+  _put("foam",p,Vector3.ONE*d,col)
+ elif q.k=="paper":
+  var a:float=q.seed+q.age*9.
+  v*=exp(-dt*1.26)
+  v.y-=dt*7.6
+  p+=(v+Vector3(sin(a),.47*cos(a),cos(a)))*dt
+  d*=1.-smoothstep(.46,1.,f)
+  _put("paper",p,Vector3(d*1.7,d*.74,.005),col,Basis.from_euler(Vector3(a,q.rot+a*.35,q.seed)))
+ elif q.k=="haze" or q.k=="fire":
   var hot:bool=q.k=="fire"
   v*=exp(-dt*.76)
   v.y+=dt*(1.36 if hot else 1.7)
@@ -287,9 +407,14 @@ func _item(o:Dictionary,r) -> void:
   "smoke":
    var d:float=o.density
    if age<.41: _put("orb",pos,Vector3.ONE*.36,COAL)
+   # A trail that fills the entire gap between lens and driver should
+   # still leave a silhouette to steer by. Retain the distant plume.
+   var opacity:=.72
+   if not r.exhibition:
+    opacity=.062 if o.owner.idx==r.me.idx else lerpf(.19,.72,smoothstep(1.,9.,o.s-r.me.s))
    for j in 19:
     var p:=pos+Vector3(sin(j*3.73)*3.91*d,.49+(j%4)*.46+age*.23,1.66*cos(j*2.5))
-    var c:=Color(.094,.088,.083,d*(.062 if o.owner.idx==r.me.idx and not r.exhibition else .72))
+    var c:=Color(.094,.088,.083,d*opacity)
     _cloud(p,(3.91+2.1*pow(cos(4*j),2))*(.23+d),c,0,age,j*.73)
   "stone": _put("orb",pos,Vector3(.196,.18,.21),Color("706355"))
   "balloon":
@@ -350,7 +475,7 @@ func advance(r,dt:float) -> void:
  if tick!=last_tick:
   last_tick=tick
   for c in r.cars:
-   if c.off or c.finish or absf(c.s-r.me.s)>64.:continue
+   if c.lap!=r.me.lap or c.off or c.finish or absf(c.s-r.me.s)>64.:continue
    var axes:=Basis.from_euler(r.track.rotation(c.s,c.alt))
    if c.out:
     # A wisp of char dissipates while the captain catches their breath.
@@ -359,7 +484,14 @@ func advance(r,dt:float) -> void:
      var vel:=axes.x*.17+Vector3.UP*rng.randf_range(.58,1.13)
      _particle("haze",p,vel,1.27,rng.randf_range(.19,.67),Color(.141,.122,.114,.31),p,axes.y)
     continue
-   if c.air or c.height>.087 or c.v<5.:continue
+   if c.air or c.v<5.:continue
+   if c.drift>0. and absf(c.s-r.me.s)<36.:
+    _tyres(r,c,axes,c.tier,false)
+    continue
+   if c.surface in ["powder","snow"] and tick%2==0:
+    var puff=r.track.pose(c.s-.76,c.u,c.alt,c.height+.21)
+    _particle("haze",puff,axes.y*1.1-axes.x*c.vu*.21,.43,.44,Color(.69,.79,.85,.31),puff,axes.y)
+   if c.height>.087:continue
    var grit:float=smoothstep(472.,512.,c.s)*(1.-smoothstep(1148.,1196.,c.s)) if not r.forest else .0
    var slide:float=absf(c.slide)
    var scrub:float=maxf(slide,smoothstep(.77,.987,absf(c.u)/r.track.half_width(c.s)))
@@ -376,8 +508,15 @@ func advance(r,dt:float) -> void:
     var col:=dusty.lerp(Color(.248,.246,.231,.137),wet)
     var v:Vector3=axes.y*(.34+wet*1.1)+axes.x*(side*(.72+wet*.52)-c.vu*.17)-axes.z*(c.v*.139)
     _particle("haze",origin,v,lerpf(.68,.29,wet),(.63+.73*dose)*rng.randf_range(.66,1.16),col,origin,axes.y)
+ if not r.exhibition:
+  exhaust.set_shader_parameter("clock_s",clock)
+  for c in r.leaders:
+   if c.overdrive>0. or c.launch>0. or c.boost>0. or c.nitro or not trails[c.idx].is_empty():_soda(r,c)
+ if not r.solo and not r.exhibition:
+  for c in r.cars:
+   if c.lap==r.me.lap and absf(c.s-r.me.s)<36. and (c.sling>0. or not c.bot):_stream(r,c)
  for o in r.items:
-  if absf(o.s-r.me.s)<155.: _item(o,r)
+  if o.owner.lap==r.me.lap and absf(o.s-r.me.s)<155.: _item(o,r)
  for i in range(bursts.size()-1,-1,-1):
   var a:Dictionary=bursts[i]
   a.age+=dt
@@ -396,3 +535,89 @@ func advance(r,dt:float) -> void:
   _advance_particle(q,dt)
   if q.age>=q.ttl: particles.remove_at(i)
  for k in batches: batches[k].visible_instance_count=cursors[k]
+
+# Tapered twin streamlines bracket the wake, then peel out behind a
+# launching car. The nose and tail follow the road grade independently.
+func _stream(r,c:Dictionary) -> void:
+ if c.air or c.out or c.finish or c.crash>0:return
+ var flying:bool=c.sling>0.
+ if not flying and (c.bot or c.wake<.08 or c.tow<0):return
+ var other:Dictionary=c if flying else r.cars[c.tow]
+ var reach:float=-5.2 if flying else clampf(other.s-c.s,2.,20.)
+ var amount:float=smoothstep(.0,.26,c.sling) if flying else c.wake
+ var tint:=Color("ffb33b") if flying else Color("4ff6ff")
+ var width:float=.066 if flying else .044
+ for side in [-1.,1.]:
+  var prev:=Vector3.ZERO
+  for i in 13:
+   var t:=i/12.
+   var flare:=sin(t*PI)
+   var lane:float=lerpf(c.u,other.u,t)+side*(lerpf(c.spec.width,other.spec.width,t)+.32+.49*flare)
+   if flying:lane+=t*(side*.39-.1*c.vu)
+   var pos:Vector3=r.track.pose(c.s+reach*t,lane,c.alt,.29+.31*flare+.065*sin(t*6.+clock*8.))
+   if i:
+    var pulse:float=.6+.4*cos(clock*14.+t*13.)
+    var col:=tint.lerp(Color.WHITE,pulse*.8)
+    col.a=amount*(.37+.53*pulse)
+    _line("wake",prev,pos,width*(.24+flare)*(.45+.8*amount),col)
+   prev=pos
+
+# Record the actual rear axle over the last fraction of a second. Two
+# continuous strips share a single MultiMesh even when all five cars fire.
+func _soda(r,c:Dictionary)->void:
+ var path:Array=trails[c.idx]
+ if c.lap!=r.me.lap or absf(c.s-r.me.s)>55. or c.out or c.finish or c.crash>0 or (seat and not c.bot):
+  path.clear()
+  return
+ var pop:float=maxf(c.overdrive,c.launch)
+ var amount:=maxf(pop,maxf(c.boost,.47 if c.nitro else .0))
+ if amount<=0. and path.is_empty():return
+ var rot:=Basis.from_euler(r.track.rotation(c.s,c.alt))*Basis(Vector3.UP,-c.yaw)
+ var origin:Vector3=r.track.pose(c.s,c.u,c.alt,c.height+.39)+rot.z*(.82 if c.idx!=1 else 1.18)
+ var offset:Vector3=rot.x*marks.Ground.AXLES[c.idx]
+ if not path.is_empty() and (origin.distance_squared_to(path[0].p)>25. or clock-path[0].time>.097):
+  path.clear()
+ var tier:int=c.release_tier if c.drift_flash>0. and pop<=0. else 0
+ var strength:=maxf(smoothstep(.0,.146,pop),smoothstep(0.,.17,c.drift_flash)*.74)
+ if amount>0. and (path.is_empty() or clock-path[0].time>.008):
+  path.push_front({"p":origin,"x":offset,"up":rot.y,"time":clock,"pop":strength,"tier":tier,"drive":smoothstep(.0,.11,amount)})
+ while not path.is_empty() and clock-path[-1].time>.168:path.pop_back()
+ if path.size()<2:return
+ var batch:MultiMesh=batches["jet"]
+ var j:int=cursors["jet"]
+ for side in [-1.,1.]:
+  var start:=Vector3.ZERO
+  var previous_edge:=Vector3.ZERO
+  var last:=.0
+  for i in mini(path.size(),18):
+   var point:Dictionary=path[i]
+   var hero:float=point.pop
+   var age:=clampf((clock-point.time)/(.109+.054*hero),.0,1.)
+   var p:Vector3=point.p+point.x*side*(1.+age*(.34+.18*hero))
+   p+=point.up*(.034+.16*age*age)
+   var bend:=.22*age*sin(13.*point.time+side*1.17)
+   var edge:Vector3=(point.x+.21*point.up*side+point.up*bend).normalized()
+   edge*=(.159+.113*hero+.173*age)*(.79 if c.bot else 1.)
+   if i>0 and j<batch.instance_count:
+    var span:=p-start
+    if span.length_squared()>.00001:
+     var tr:=Transform3D(Basis(previous_edge,span,previous_edge.cross(span).normalized()),start)
+     var gain:float=point.drive*(.51+.48*hero)*(.64 if c.bot else 1.)
+     batch.set_instance_transform(j,tr)
+     batch.set_instance_color(j,Color(last,age,gain,.5+.5*side))
+     batch.set_instance_custom_data(j,Color(edge.x,edge.y,edge.z,hero+2.*point.tier))
+     j+=1
+   if age>=1.:break
+   last=age
+   start=p
+   previous_edge=edge
+  if pop<=0.:continue
+  var count:=11 if not c.bot and quality!=2 else 5
+  for i in count:
+   var f:=fposmod(i*.387+clock*(3.8 if i%2 else 5.2),1.)
+   var t:float=i*2.9+side*.7
+   var pos:Vector3=origin+offset*side*(.98+f*.78)+rot.z*4.62*f
+   pos+=rot.y*(.086+f*(.35+sin(t)*.59))+rot.x*f*cos(t)*.65
+   var size:=.167*(1.-f)*(.71+.29*sin(t))*strength
+   _put("foam",pos,Vector3.ONE*size,Color("6ce1ff") if i%5 else Color("ffcd72"))
+ cursors["jet"]=j

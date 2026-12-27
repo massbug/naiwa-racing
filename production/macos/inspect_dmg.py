@@ -8,7 +8,7 @@ import re
 import subprocess as sp
 import tempfile
 
-from verify_bundle import APP, PRODUCTS, digest, verify
+from verify_bundle import APP, EXECUTABLE, PRODUCTS, digest, verify
 
 
 def require(ok, message):
@@ -84,7 +84,7 @@ def inspect(folder, output, sha, expected_team=None, expected_identity=None):
     run("xcrun", "stapler", "validate", copy)
     identity(copy, cert, team, True)
     run("spctl", "--assess", "--type", "execute", "--verbose=4", copy)
-    require(digest(copy / "Contents/Resources" / (APP + ".pck")) == report["pack_sha256"],
+    require(digest(copy / "Contents/Resources" / (EXECUTABLE + ".pck")) == report["pack_sha256"],
             "PCK changed during copy")
     print("Verified", kind, sha, report["game_files"], "game files", report["notarization_id"])
 

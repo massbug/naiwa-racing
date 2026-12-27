@@ -71,7 +71,7 @@ func begin(level:int):
   "pass":read_grove.bind("pass"), "apron":read_grove.bind("apron"),
   "trail":read_grove.bind("trail"), "benches":unpack.bind(ALP+"benches.rte"),
   side:relief.bind(side), "pines":pines.bind(fine)}
- for label in ["ice1441","ice362","rockcuts","gallery","brook320","brook1052","brook1825"]:
+ for label in ["haul0","haul1","ice1441","ice362","rockcuts","gallery","brook320","brook1052","brook1825"]:
   tasks[label]=unpack.bind(SHORE+label+".rte")
  total=tasks.size()
  if thread.start(_inflate.bind(tasks))!=OK:_inflate(tasks)

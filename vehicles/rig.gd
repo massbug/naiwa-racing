@@ -6,6 +6,8 @@ const PATCH = preload("patch.gdshader")
 const AXLES = [[.776,-.818,.776,.818],[.789,-.778,.789,.778],[.551,-.765,.551,.917],[.772,-.774,.772,.774],[.548,-.598,.681,.279]]
 # Neutral eye line and sphere radius taken from the same Blender fit as the lids.
 const EYE_FIT=[Vector4(.152,1.909,.057,0.),Vector4(.154,2.079,.060,1.),Vector4(.157,2.105,.061,2.),Vector4(.129,2.017,.060,3.),Vector4(.173,1.688,.065,4.)]
+const Prizes=preload("prizes.gd")
+var hat:Prizes
 const Puppet=preload("puppet.gd")
 const Patina=preload("patina.gd")
 var actor:Puppet
@@ -20,6 +22,8 @@ var wheels:Array=[]
 var shadow:MeshInstance3D
 var hide_shell:=false
 var shadow_parts:Array=[]
+var sight_cut:=Vector3.ZERO
+var _intrusion:=0.
 var parasol:Node3D
 var pitch:=Vector2.ZERO
 var velocity:=Vector2.ZERO
@@ -37,12 +41,50 @@ func _remember(branch:Node3D):
 	for child in branch.get_children():
 		_remember(child)
 
+func _set_sight_cut(value:Vector3):
+	if sight_cut==value:return
+	sight_cut=value
+	# One pattern for the whole assembly. Leave the tyre contact patch on the road.
+	for row in shadow_parts:
+		row[0].set_instance_shader_parameter("sight_cut",value)
+
+func clear_sight_cut():
+	_intrusion=0.
+	_set_sight_cut(Vector3.ZERO)
+
+func update_sight_cut(eye:Vector3,focus:Vector3,screen_focus:Vector2,dt:float):
+	# Measure along the actual boom so rear view and touch orbit use the same rule.
+	var boom:=eye-focus
+	var reach:=boom.length()
+	var direction:=boom/maxf(.001,reach)
+	var offset:=position+Vector3.UP*1.1-focus
+	var depth:=offset.dot(direction)
+	# Tall masts and heads can cross the boom even on a downhill slope.
+	var separation:=offset-direction*depth
+	separation.y*=.78
+	var lateral:=separation.length()
+	var overlap:=(1.-smoothstep(1.10,2.12,lateral))*smoothstep(.22,1.46,depth)
+	overlap*=1.-smoothstep(reach+.65,reach+1.92,depth)
+	# Open quickly, recover gently. A camera reversal must clear the new foreground.
+	if depth<=0. or reach<1.:
+		clear_sight_cut()
+		return
+	if overlap==0. and _intrusion==0.:return
+	var rate:=42. if overlap>_intrusion else 19.
+	_intrusion=lerpf(_intrusion,overlap,1.-exp(-dt*rate))
+	if _intrusion<.012:
+		if overlap==0.:clear_sight_cut()
+		return
+	var center:=screen_focus.snapped(Vector2.ONE/512.)
+	_set_sight_cut(Vector3(center.x,center.y,snappedf(_intrusion,1./64.)))
+
 func cockpit_shadow(active:bool):
 	# Keep the live silhouette in the sun cascades. The true cockpit hands
 	# and gauges occupy a separate camera-relative mesh, so the exterior
 	# car contributes only depth to the shadow map while inside the car.
 	if hide_shell==active:return
 	hide_shell=active
+	if hat:hat.visible=not active
 	for row in shadow_parts:
 		var obj:MeshInstance3D=row[0]
 		if row[1]==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
@@ -52,6 +94,7 @@ func cockpit_shadow(active:bool):
 	if shadow:shadow.layers=0 if active else 1
 
 func setup(idx:int,scene_car:Node3D=null):
+	clear_sight_cut()
 	shadow_parts.clear()
 	hide_shell=false
 	detached=false
@@ -81,6 +124,8 @@ func setup(idx:int,scene_car:Node3D=null):
 	skeleton=parts["Rider"]
 	actor=Puppet.new()
 	actor.bind(parts,index)
+	hat=Prizes.new()
+	hat.bind(skeleton,idx)
 	for wheel in wheels:
 		for mesh in wheel[1].get_children():
 			if mesh.has_meta("rolling"):
@@ -128,6 +173,7 @@ func update_car(c:Dictionary,time:float,dt:float):
 	var boost:=clampf(float(d.get("boost",c.get("nitro",0))),0.,1.)
 	var accel:=float(d.get("accel",0))
 	var speed:=float(c.get("v",d.get("speed",0)))
+	if hat:hat.animate(time,speed)
 	var s:=float(c.get("steer",d.get("steer",0)))
 	var slide:=float(c.get("slide",d.get("slide",0)))
 	var land:=float(c.get("land",d.get("land",0)))
@@ -143,8 +189,18 @@ func update_car(c:Dictionary,time:float,dt:float):
 	var t:=time+index*1.349
 	var thrust:=clampf(.56*gas+.66*accel+.32*boost-1.06*brake,-1.33,1.3)
 	var weight:=sin((.34-land)*20.)*minf(1.,land*4.) if land>0 else 0.
+	var shock:=float(c.get("shock",0.))
+	var wobble:=float(c.get("wobble",0.))
+	weight*=clampf(float(c.get("impact",9.))*.107,.42,1.45)
 	var stiffness:float=[1.,1.07,.63,.95,.56][index]
 	var target:=Vector2(.048*thrust,.046*s+.024*slide)*stiffness
+	target.x-=shock*.12
+	target.y+=wobble*.18*sin(wobble*16.)
+	if index==1:
+		target.y+=sin(t*4.1)*(.018*v+.065*absf(slide))+.074*s+.07*weight
+	elif index==4:
+		target.x+=.115*maxf(0.,accel)*boost+.09*shock
+		target.y+=shock*.16
 	var left:=minf(dt,.1)
 	while left>.000001:
 		var step:=minf(left,1./120.)
@@ -160,12 +216,14 @@ func update_car(c:Dictionary,time:float,dt:float):
 	for wheel in wheels:
 		var j:=(0 if wheel[3]<0. else 2)+(0 if wheel[2]>0. else 1)
 		wheel[0].position.y=wheel[6]+hub[j]
+		if index==2:
+			wheel[0].position.y+=.036*sin(t*54.+j*2.)*(shock+absf(weight)+.41*absf(slide))
 	shadow.set_instance_shader_parameter("twist",hub)
 	shadow.position.y=.024-altitude
-	shadow.visible=altitude<1.66
+	shadow.visible=altitude<1.66 and c.get("crash",0.)<=0 and not (air and c.get("tricking",false))
 	if shadow.visible: shadow.set_instance_shader_parameter("ground_factor",1.-smoothstep(.03,1.66,altitude))
 	_steer(s,slide,speed,dt)
-	actor.ride(t,s,gas,brake,boost,slide,accel,land,air,side,lift,back,cast>0.,hit,v,parts["Suspension"].position.y)
+	actor.ride(t,s,gas,brake,boost,slide,accel,land,air,side,lift,back,cast>0.,hit,v,parts["Suspension"].position.y,shock)
 	for roll in rubber:
 		var a:float=roll[1].rotation.x
 		var side_load:float=.126*roll[4]*(s+slide*.42)
@@ -204,13 +262,14 @@ func update_car(c:Dictionary,time:float,dt:float):
 				can.position.y=.62+.009*rattle*absf(sin(phase))+.012*absf(weight)*float(j%2)
 			parts["Spray"].visible=boost>.15 or bool(d.get("jet",false))
 			var shield:=float(c.get("shield",0))
-			parasol.visible=shield>0
+			parasol.visible=shield>0 and c.get("umbrella",0.)>5.24 and c.get("overdrive",0.)<=0.
 			if parasol.visible:
 				var end:=1. if c.get("umbrellaDir",0)>0 else -1.
-				parasol.rotation=Vector3(end*(1.24+.014*sin(t*11.)),.038*slide,.024*s)
-				parasol.position=Vector3(0.,1.31,end*.5)
+				parasol.rotation=Vector3(end*(.57+.014*sin(t*11.)),.038*slide,.024*s)
+				parasol.position=Vector3(0.,2.16,end*.48)
 				parasol.scale=Vector3.ONE*(.12+.88*smoothstep(0.,.18,shield)*(1.-smoothstep(1.56,1.74,shield)))
 		3:
+			weight=clampf(weight+.84*shock,-1.1,1.45)
 			for mesh in cushions:mesh.set_instance_shader_parameter("response",Vector4(t,v,thrust,weight))
 			for i in 4:
 				var row:Node3D=parts["Bubble row %d"%i]

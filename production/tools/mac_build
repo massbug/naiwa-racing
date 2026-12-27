@@ -3,7 +3,7 @@
 # only when building for a tested Apple GPU and the matching OS.
 set -euo pipefail
 godot=${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}
-output=${1:-"$PWD/dist/奶团飞车.app"}
+output=${1:-"$PWD/dist/奶家国度.app"}
 [[ "$output" = /* ]] || output="$PWD/$output"
 [[ "$output" = *.app && -f "$PWD/rally.tscn" && -x "$godot" ]]
 mkdir -p "${output:h}"
@@ -11,6 +11,10 @@ mkdir -p "${output:h}"
 "$godot" --path "$PWD" --position 3500,4100 --audio-driver Dummy --export-release macOS "$output"
 info="$output/Contents/Info.plist"
 test -e "$info"
+# Preserve the project name used by user:// and the executable/PCK pair.
+for key in CFBundleName CFBundleDisplayName; do
+  /usr/bin/plutil -replace "$key" -string "奶家国度" "$info"
+done
 if [[ -n ${NAIWA_CATALOG:-} ]];then
   packs=("$output"/Contents/Resources/*.pck)
   [[ ${#packs} = 1 && -d "$NAIWA_CATALOG" ]]

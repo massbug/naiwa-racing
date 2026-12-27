@@ -3,6 +3,7 @@ scatter. The contact term is local to the rooted patch; sunlight stays dynamic."
 from assets import *
 from terrain import Ground,smooth
 from corridor import align
+from easement import easement,TREES
 from math import sin,cos
 from PIL import Image
 from collections import defaultdict,Counter
@@ -427,6 +428,10 @@ class Population:
             current=self.data[k]
             entries=[]
             for (cat,name),arr in sorted(current.items()):
+                if not self.wood and cat in TREES:
+                    arr=np.asarray(arr,dtype='<f4')
+                    arr=arr[~easement(arr[:,[3,7,11]])]
+                    if not len(arr):continue
                 entries.append([cat,name,len(arr)])
                 raw.append(np.asarray(arr,dtype='<f4').tobytes())
             header[str(k)]=entries

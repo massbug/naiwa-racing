@@ -81,8 +81,8 @@ void main(){
  }
  if(params.lens.x<.0001)return;
  vec2 center=uv-params.focus.xy;
- float radius=length(center*vec2(2.14,1.58));
- float peripheral=smoothstep(.21,.987,radius);
+ float radius=length(center*vec2(2.16,1.61));
+ float peripheral=smoothstep(.165,.919,radius);
  float cockpit=params.lens.y;
  float gauge=1.-smoothstep(.265,.445,abs(uv.x-.5));
  float protect=1.-cockpit*smoothstep(.57,.82,uv.y)*(.68+.32*gauge);
@@ -97,21 +97,25 @@ void main(){
  if(travel<.81)return;
  // Far ridges stay legible during yaw. Keep a narrow shutter near the apex,
  // responsive to the actual parallax of each trunk, rail and road texel.
- float range=smoothstep(.000061,.0022,z);
+ float range=smoothstep(.000084,.00159,z);
  float clip_px=params.focus.z*float(size.y)/1080.;
- float channel=open*(.19+.81*range)*(1.+params.lens.z*.24+params.lens.w*.17);
+ float channel=open*(.155+.845*range)*(1.+params.lens.z*.32+params.lens.w*.165);
  float distance_px=min(travel,clip_px)*channel;
  if(distance_px<.72)return;
  vec2 stride=pixels/vec2(size)*(distance_px/max(.1,travel));
  vec4 original=texelFetch(scene_in,pos,0);
- float total=1.26;
+ float total=1.16;
  vec3 accum=original.rgb*total;
- int pairs=(params.focus.w>.5&&distance_px>9.)?6:3;
+ // A short trace covers only a few texels. Sample fewer bilinear pairs
+ // on balanced quality and retain the full integration on long streaks.
+ int pairs=distance_px>13.?(params.focus.w>.5?8:5):3;
+ if(params.focus.w<.5 && distance_px<5.5)pairs=distance_px<2.4?1:2;
+ float footprint=pairs==1?.40:(pairs==2?.47:.50);
  float shake=fract(52.982*fract(dot(vec2(pos),vec2(.06711056,.00583715))));
  float jitter=.38*(shake-.5);
  for(int i=1;i<=pairs;i++){
   float f=(float(i)+jitter)/float(pairs);
-  vec2 offset=.50*f*stride;
+  vec2 offset=footprint*f*stride;
   for(int s=-1;s<=1;s+=2){
    vec2 tap=uv+offset*float(s);
    float depth=textureLod(depth_in,tap,.0).x;
@@ -179,12 +183,12 @@ func _initialize():
  active=pipeline.is_valid() and point.is_valid() and linear.is_valid()
  lock.unlock()
 
-const SUN_DIR=Vector3(-.86,.77,-.37)
+const SUN_DIR=Vector3(-.88,.79,-.66)
 ## Treat the source as a disk of angular diameter about half a degree.
 ## Return early for rear-facing or overcast shots, before scheduling any GPU work.
-static func light(camera:Camera3D,sun_energy:float,veil:float)->Vector4:
+static func light(camera:Camera3D,sun_energy:float,veil:float,direction:Vector3=SUN_DIR)->Vector4:
  if sun_energy<.62:return Vector4.ZERO
- var ray:=camera.global_basis.transposed()*SUN_DIR.normalized()
+ var ray:=camera.global_basis.transposed()*direction.normalized()
  if ray.z>=-.22:return Vector4.ZERO
  var aspect:=camera.get_viewport().get_visible_rect().size.aspect()
  var span:float=-2.*ray.z*tan(deg_to_rad(camera.fov)*.5)
@@ -195,13 +199,15 @@ static func light(camera:Camera3D,sun_energy:float,veil:float)->Vector4:
  var exposure:=smoothstep(.001,.056,clearance)*clampf(sun_energy/3.32,.0,1.)*(1.-clampf(veil,.0,1.)*.49)
  return Vector4(near_uv.x,near_uv.y,radius,exposure)
 
-func update(dt:float,moving:bool,speed:float,seat:bool,boost:float,close:float,center:Vector2,level:int,sun:Vector4=Vector4.ZERO)->bool:
+func update(dt:float,moving:bool,speed:float,seat:bool,boost:float,close:float,center:Vector2,level:int,sun:Vector4=Vector4.ZERO,motion:=1.)->bool:
  var strength:=.0
  if moving and dt>.0001 and level<2:
-  var rate:=clampf(.0114/dt,.19,.87)
-  strength=rate*smoothstep(.08,.53,speed)
+  # Weight each velocity vector by an exposure time in seconds. A slower
+  # render should generate the same length of streak as a fast one.
+  var seconds:=lerpf(.011,.022,smoothstep(.37,1.15,speed))
+  strength=motion*clampf(seconds/dt,.0,3.8)*smoothstep(.09,.52,speed)
  lock.lock()
- data=PackedFloat32Array([strength,float(seat),boost,close,center.x,center.y,37. if level==0 else 24.,float(level==0),sun.x,sun.y,sun.z,sun.w])
+ data=PackedFloat32Array([strength,float(seat),boost,close,center.x,center.y,52. if level==0 else 38.,float(level==0),sun.x,sun.y,sun.z,sun.w])
  var valid:=active
  lock.unlock()
  return valid

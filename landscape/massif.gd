@@ -68,8 +68,14 @@ func choose(woods:bool,level:int):
  active=next
  stands[next].quality(level)
 
-func move(cover:float,elapsed:float):
+func sunlight(direction:Vector3,dusk:bool):
+ if active==0:return
+ for surface in [mat,stands[active].shader]:
+  surface.set_shader_parameter("solar",direction)
+  surface.set_shader_parameter("sunset",float(dusk))
+
+func move(cover:float,elapsed:float,inside:bool=false):
  if not visible:return
- if stands.has(active):stands[active].drive(cover,elapsed)
+ if stands.has(active):stands[active].drive(cover,elapsed,inside)
  mat.set_shader_parameter("forest",cover)
  mat.set_shader_parameter("cloud_time",elapsed*2.3)

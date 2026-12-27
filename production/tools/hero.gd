@@ -12,9 +12,13 @@ func run():
  app.auto_pause=false
  root.add_child(app)
  app.set_process(false)
+ app.set_process_unhandled_key_input(false)
+ app.set_process_input(false)
+ root.gui_disable_input=true
  app.sound.toggle(true)
  app.command("quality",0)
- app.selected=1
+ var selection=OS.get_environment("MARKS").split(",",false)
+ app.selected=2 if "naiwa" in selection else 1
  app.woods=false
  app.solo=false
  app._start()
@@ -22,6 +26,7 @@ func run():
  app.count=0.
  var track=app.game.track
  var frames=[
+  ["naiwa",1272.,[-12.48,-.17,.63],[1.8,.308,2.46],31.65,true,3],
   ["five",134.,[-12.89,-.27,.79],[2.4,.0,2.415],30.,true,1],
   ["pack",135.,[-11.3,-1.67,.78],[2.,-.11,2.05],31.,true,1],
   ["brake",319.,[-12.,.41,1.1],[2.5,.02,2.84],28.,true,1],
@@ -47,10 +52,11 @@ func run():
   ["star",86.,[7.,-5.57,.89],[.0,-3.92,1.16],29.5,false],
   ["crest",359.,[9.,-5.8,1.08],[.0,-3.81,1.48],33.,false]
  ]
- var selection=OS.get_environment("MARKS").split(",",false)
  for take in frames:
   var label=take[0]
   if selection.size()>0 and not label in selection:continue
+  var nai:bool=label=="naiwa"
+  var order:=[2,0,1,3,4] if nai else [1,0,2,3,4]
   var s:float=take[1]
   var eye=take[2]
   var look=take[3]
@@ -60,8 +66,9 @@ func run():
   if take.size()>6:
    if take[6]==1:lineup=[[0.,0.],[2.41,1.74],[5.12,2.58],[-2.36,1.52],[-5.13,3.02]]
    if take[6]==2:lineup=[[.2,0.],[3.58,3.45],[4.97,8.26],[-2.04,3.54],[-4.,6.95]]
+   if take[6]==3:lineup=[[.0,-3.57],[2.42,1.10],[5.17,2.53],[-2.45,1.08],[-5.15,2.62]]
   for i in 5:
-   var c=app.game.cars[[1,0,2,3,4][i]]
+   var c=app.game.cars[order[i]]
    c.s=s+lineup[i][1]*direction
    c.u=lineup[i][0]
    c.v=25.+float(i)*.3
@@ -71,13 +78,26 @@ func run():
   app.camera.mode=0
   for j in 8:app._render(.016666667)
   app.fx.reset()
+  if nai:
+   app.tokens.hide()
+   app.festival.hide()
+   app.stage.evening(true)
+   app.stage.drive(s,false,false,1.42)
+   var fill=app.fill
+   fill.visible=true
+   fill.global_position=track.pose(s-6.36,1.25,false,4.03)
+   fill.omni_range=14.2
+   fill.light_color=Color("ffefdd")
+   fill.omni_attenuation=1.12
+   fill.light_energy=8.
   for i in 5:
-   var id=[1,0,2,3,4][i]
+   var id=order[i]
    var c=app.game.cars[id]
    var driver=app.rigs[id]
    driver.visible=true
+   if nai:driver.hat.wear(0)
    var tr=Basis.from_euler(track.rotation(c.s))
-   driver.basis=tr*Basis(Vector3.UP,(PI if flip else .0)+([-.25,-.22,-.16,-.02,.12][i] if take.size()>6 else [.168,-.029,.021,.078,-.019][i]))
+   driver.basis=tr*Basis(Vector3.UP,(PI if flip else .0)+([-.17 if nai else -.25,-.22,-.16,-.02,.12][i] if take.size()>6 else [.168,-.029,.021,.078,-.019][i]))
   var cam=app.camera
   cam.position=track.pose(s+eye[0],eye[1],false,eye[2])
   cam.look_at(track.pose(s+look[0],look[1],false,look[2]))
@@ -90,6 +110,11 @@ func run():
   var img=root.get_texture().get_image()
   var code=img.save_png(target.path_join(label+".png"))
   assert(code==OK)
+  if nai:
+   var jpeg_error=img.save_jpg(target.path_join("summit.jpg"),.96)
+   assert(jpeg_error==OK)
+   app.stage.evening(false)
+   app.fill.hide()
   print("Plate ",label," ",cam.position)
  app.queue_free()
  for i in 6:await process_frame

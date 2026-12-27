@@ -31,13 +31,13 @@ func run():
   for rig in app.rigs:rig.visible=false
   camera.seat.visible=false
   camera.global_position=app.game.track.pose(s,.0,mark[3],1.23)
-  var ray:=Shutter.SUN_DIR.normalized()
+  var ray:Vector3=app.stage.to_sun
   camera.look_at(camera.global_position+ray.rotated(Vector3.UP,-.445)+Vector3.DOWN*.321)
   camera.fov=58.4
   camera.focus(0.,0.)
   # Keep a forced exposure when looking at a tunnel wall, to exercise the
   # GPU occlusion test independently of the normal light-level early exit.
-  var disk=Shutter.light(camera,3.32,app.stage.last_tint)
+  var disk=Shutter.light(camera,3.32,app.stage.last_tint,app.stage.to_sun)
   print("FLARE ",mark[0]," ",disk)
   for j in 2:
    app.shutter.update(0.,false,0.,false,0.,0.,Vector2(.5,.5),app.quality,disk if j==1 else Vector4.ZERO)

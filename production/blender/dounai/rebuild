@@ -1,0 +1,14 @@
+#!/bin/bash
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+cd "$here/../../.."
+work=$(mktemp -d /tmp/naiwa-dounai.XXXXXXXX)
+echo "$work"
+cp -R production/blender/工坊导出工具 "$work/exporter"
+cp vehicles/sight_cut.gdshaderinc "$work/exporter/template/vehicles/"
+sed -i '' 's/"--headless", "--path"/"--headless", "--audio-driver", "Dummy", "--path"/' "$work/exporter/export_models.py"
+/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --disable-autoexec \
+  production/blender/奶团飞车-车手与载具工坊.blend --python-exit-code 1 \
+  -P "$here/adapt.py" -- "$work/Dounai.blend"
+uv run --script "$work/exporter/export_models.py" --actors 3 --rays 64 \
+  --blend "$work/Dounai.blend" --project "$PWD" --output "$work/build"

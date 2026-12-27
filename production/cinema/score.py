@@ -1,4 +1,4 @@
-"""Milky Rally | Summit cut, 120 bpm, 48 bars.
+"""Naiwa Racing | Summit cut, 120 bpm, 48 bars.
 A new arrangement of this project's procedural theme. No external recordings.
 Run from an empty output folder. The stereo master is tuned.wav at 48 kHz.
 """

@@ -10,14 +10,14 @@ const SALVO := {"pair":1.86,"balloon":1.19,"stone":0.83,"soda":1.01}
 
 
 static func _live(a: Dictionary,b: Dictionary) -> bool:
-	return a.idx!=b.idx and not b.out and not b.finish and a.alt==b.alt
+	return a.idx!=b.idx and a.lap==b.lap and not b.out and not b.finish and a.alt==b.alt
 
 
 func opponent(r,c: Dictionary,kind: String) -> Dictionary:
 	var best := {}
 	var dist := INF
 	for o in r.cars:
-		if not _live(c,o) or (c.bot and not r.exhibition and o.hit>1.5):
+		if not _live(c,o) or (c.bot and not r.exhibition and o.protection>1.5):
 			continue
 		var gap: float = o.s-c.s
 		var side := absf(o.u-c.u)
@@ -93,26 +93,28 @@ func _contact(r,c: Dictionary,p: Dictionary) -> void:
 		c.smoked = 1.28
 		c.boost = 0.0
 		c.v *= 0.71
-		if not c.bot:
-			r.note("烟幕　视线受阻")
 		r.event.emit("fog",c,p)
 		return
-	if k=="stone" and c.idx==1 and c.salvo>0 and o.s>c.s and not o.out:
+	if k=="stone" and c.idx==1 and c.salvo>0 and o.s>c.s and not o.out and (not o.bot or r.exhibition or c.dmg>=2):
 		c.salvo = 0.0
 		c.jam = 0.63
 		c.stun = 0.65
 		r.event.emit("jam",c,p)
 		r.note("奶鼠反击　船炮失灵")
 		return
-	if c.hit>0 or c.lastGroup==p.group:
+	if c.protection>0 or c.lastGroup==p.group:
 		return
 	c.lastGroup = p.group
-	c.hit = 2.5 if c.bot else 3.35
+	c.hit = 0.68
+	c.protection = 5.0
 	c.stun = 0.54 if k=="stone" else 0.82
 	c.dmg += 1
 	c.boost = 0.0
-	c.v *= 0.47 if k=="rope" else 0.67
-	c.vu += -2.8 if c.u>0 else 2.8
+	var impulse: float = (0.64 if c.idx==3 else 1.0)/sqrt(c.spec.mass)
+	c.v *= 1.0-(0.53 if k=="rope" else 0.33)*impulse
+	c.vu += (-2.8 if c.u>0 else 2.8)*impulse
+	c.shock = minf(1,impulse)
+	c.omega += signf(c.vu)*impulse
 	r.event.emit("hit",c,p)
 	if k=="rope":
 		c.snag = 1.04
@@ -130,13 +132,15 @@ func _contact(r,c: Dictionary,p: Dictionary) -> void:
 
 func activate(r,c: Dictionary,alt: bool=false) -> bool:
 	var boat: Dictionary = r.cars[1]
-	var counter: bool = c.idx==0 and not alt and boat.salvo>0 and not boat.out and boat.s<c.s
-	if c.out or c.finish or c.jam>0 or (c.stun>0 and not counter):
+	var counter: bool = c.idx==0 and not alt and boat.lap==c.lap and boat.salvo>0 and not boat.out and boat.s<c.s
+	if c.crash>0 or c.out or c.finish or c.jam>0 or (c.stun>0 and not counter):
 		return false
 	if (alt and (c.second>0 or c.cfg.alt=="")) or (not alt and c.cd>0):
 		return false
 	var k: String = ("smoke" if c.idx==0 else "rope") if alt else MOVES[c.idx]
 	var foe := opponent(r,c,k)
+	if not foe.is_empty() and not r.exhibition:
+		foe.warn = 0.76
 	if k=="rope" and foe.is_empty():
 		if not c.bot and not c.missed:
 			r.note("套索　靠近前车后再试")
@@ -148,7 +152,7 @@ func activate(r,c: Dictionary,alt: bool=false) -> bool:
 		c.cd = c.cfg.cd*(1.37+r.random()*0.38 if c.bot else 1.0)
 	if k=="dash":
 		c.shield = 2.55
-		c.boost = maxf(2.25,c.boost)
+		c.boost = maxf(1.4,c.boost)
 		c.dash = 2.25
 	elif k=="smoke":
 		r.n += 1
@@ -182,6 +186,7 @@ func _launch(r,c: Dictionary) -> void:
 		duration = clampf(absf(dist)/47,0.17,0.75)
 	var ends: float = t.s+t.v*duration if locked else c.s+dist+c.v*duration
 	var endu: float = t.u+clampf(t.vu*duration*0.46,-1.7,1.7) if locked else c.u
+	endu += clampf(c.skid*absf(dist)*0.12,-1.45,1.45)
 	var offset := 1.57 if k=="pair" else (0.43 if k=="stone" else 0.7)
 	var dir := -1 if dist<0 else 1
 	a.left -= 1
@@ -206,7 +211,7 @@ func _launch(r,c: Dictionary) -> void:
 		var hy: float = (t.height if locked else 0.0)+(1.53 if k=="stone" and locked and t.idx==1 else (0.92 if k=="pair" else 1.14))
 		var p := _item(r,c,k,duration,{
 			"s":c.s+offset*dir, "u":sx, "h":h0, "s0":c.s+offset*dir, "x0":sx, "h0":h0,
-			"sx":ends, "ux":clampf(endu+variance+miss,-max_u,max_u),
+			"sx":ends, "ux":clampf(endu+variance+miss,-max_u if r.forest or c.alt else -r.Terrain.extent(ends),max_u),
 			"hy":hy, "arc":arc, "group":a.group, "side":side, "dir":dir
 		})
 		r.event.emit("launch",c,p)
@@ -214,7 +219,7 @@ func _launch(r,c: Dictionary) -> void:
 
 
 func rival_action(r,c: Dictionary,dt: float) -> void:
-	if (c.stun>0 and c.idx!=0) or c.jam>0:
+	if (c.stun>0 and c.idx!=0) or c.jam>0 or c.crash>0 or c.warn>0 and c.idx!=0:
 		return
 	var mouse: bool = c.idx==0
 	if mouse and c.second==0:
@@ -223,10 +228,13 @@ func rival_action(r,c: Dictionary,dt: float) -> void:
 				if r.random()<dt*1.4:
 					activate(r,c,true)
 				break
-	if c.idx==2 and c.second==0 and r.time>16 and not opponent(r,c,"rope").is_empty() and r.random()<dt*1.6:
+	if c.idx==2 and c.second==0 and r.time>16 and not opponent(r,c,"rope").is_empty() and r.random()<dt*0.32:
 		activate(r,c,true)
 		return
 	if c.cd>0 or c.cast>0:
+		return
+	if c.idx==1 and _live(c,r.cars[0]) and r.cars[0].cd<0.85 and r.cars[0].s>c.s and r.cars[0].s<c.s+39:
+		# Wait out the slingshot window instead of feeding a counter.
 		return
 	if c.idx==4:
 		if not r.forest and c.s>Track.FORK-160 and c.s<Track.FORK-75:
@@ -235,7 +243,7 @@ func rival_action(r,c: Dictionary,dt: float) -> void:
 			activate(r,c)
 	else:
 		var foe := opponent(r,c,MOVES[c.idx])
-		if not foe.is_empty() and foe.hit<0.32 and r.random()<dt*(1.3 if mouse and foe.salvo>0 else 0.55):
+		if not foe.is_empty() and foe.protection<0.32 and foe.warn<=0 and r.random()<dt*(1.3 if mouse and foe.salvo>0 else 0.20):
 			activate(r,c)
 
 
@@ -327,7 +335,7 @@ func _flight(r,c: Dictionary,p: Dictionary,f: float) -> void:
 		return
 	if p.kind=="balloon":
 		var frog: Dictionary = r.cars[2]
-		if _live(c,frog) and frog.alt==p.alt and absf(frog.s-p.s)<6.3 and absf(frog.u-p.u)<2.1 and not frog.umbrella:
+		if _live(c,frog) and frog.alt==p.alt and absf(frog.s-p.s)<6.3 and absf(frog.u-p.u)<2.1 and not frog.umbrella and frog.shield<=0:
 			frog.umbrella = 7.0
 			frog.shield = 1.71
 			frog.umbrellaDir = p.dir

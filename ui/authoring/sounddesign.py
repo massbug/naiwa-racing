@@ -1,17 +1,27 @@
-"""Offline foley, physical models and musical cues for 奶团飞车.
+"""Previous Foley recipes. Normal command line builds use mountain_audio.py.
 
 CC0 foley from field/provenance.json, resonators, granular impacts and
 filtered stereo noise. See SOUND.md for attribution and licensing.
 The game maps clips to position and velocity.
 Slow beds use circular filters and wrap transient tails across the WAV seam.
-Requirements: Python 3.9+, numpy and scipy. Run with no arguments to rebuild.
+Requirements: Python 3.9+, numpy and scipy. Use --legacy only to replay the
+old recipes in a working copy. The game does not load their source material.
 """
 
-import math, sys, zlib, hashlib, json
+import sys
+
+if __name__ == "__main__":
+    if "--legacy" not in sys.argv:
+        from mountain_audio import main
+        sys.exit(main())
+    sys.argv.remove("--legacy")
+
+import math, zlib, hashlib, json
 from pathlib import Path
 import numpy as np
 from scipy.io import wavfile
 from scipy import signal
+from race_foley import render
 
 UI = Path(__file__).resolve().parents[1]
 FOLDER = UI / "sounds"
@@ -536,19 +546,13 @@ if bind("scrub", True):
             c.put(at + offset, howl * np.sin(u * np.pi) ** 1.31, uniform(0.33, 0.68), side)
     c.save()
 if bind("load", True):
-    c = Clip("load", 5.17, True)
-    spin = 18.7
-    c.layer(71, 94, 0.61, 0.14, shimmer(c, 1.0, 4.0), 10.0)
-    c.layer(119, 153, 0.41, 0.46, shimmer(c, 1.1, 4.3), 8.0)
-    c.layer(304, 378, 0.19, 0.63, shimmer(c, 0.57, 7.0), 18.0)
-    flex(
-        c,
-        [(3, 0.66), (5, 0.63), (8, 0.44), (10, 0.23), (13, 0.25), (16, 0.13), (23, 0.08), (37, 0.054)],
-        0.56,
-        spin,
-    )
-    flex(c, [(5, 0.32), (7, 0.21), (9, 0.19), (13, 0.14), (17, 0.1), (19, 0.054)], 0.44, spin * 0.983, 0.29)
-    grains(c, ["bearing", "hum"], 51, 1.11, (1.16, 1.77), (96, 1720), (0.11, 0.56))
+    # A soft axle under tension. Both the filtered air and shaft phase
+    # wrap continuously. No clutch clicks or tyre squeal on a held pedal.
+    c = Clip("load", 9.73, True)
+    c.layer(74, 127, 0.68, 0.21, shimmer(c, 0.24, 0.83, 0.064))
+    c.layer(158, 248, 0.41, 0.38, shimmer(c, 0.42, 1.2, 0.057))
+    c.layer(320, 590, 0.16, 0.59)
+    flex(c, [(3, 0.44), (5, 0.46), (8, 0.27), (10, 0.13), (13, 0.07)], 0.43, 18.7)
     c.save()
 if bind("coast", True):
     c = Clip("coast", 4.53, True)
@@ -605,12 +609,12 @@ if bind("collar", True):
             c.put(at + delta, pulse(0.098, 174, 791, 0.002, 0.021), 0.82 * np.exp(-delta * decay), pan)
     c.save()
 if bind("surge", True):
-    c = Clip("surge", 4.17, True)
-    c.layer(53, 129, 0.71, 0.24, shimmer(c, 0.46, 3.8))
-    c.layer(332, 778, 0.28, 0.81, shimmer(c, 0.48, 1.1))
-    c.layer(1780, 5360, 0.14, 0.86, shimmer(c, 1.4, 4.0))
-    grains(c, ["gust", "rush"], 29, 0.73, (0.74, 1.26), (94, 4790), (0.18, 0.44))
-    flex(c, [(2, 0.59), (4, 0.33), (7, 0.29), (13, 0.098), (21, 0.08), (32, 0.06)], 0.81, 28.1)
+    # The ignition cue owns the attack. Hold a broad, quiet slipstream
+    # underneath it, without retriggering the recorded whoosh.
+    c = Clip("surge", 8.39, True)
+    c.layer(66, 168, 0.62, 0.32, shimmer(c, 0.26, 0.78, 0.069))
+    c.layer(225, 485, 0.32, 0.76, shimmer(c, 0.43, 1.12, 0.081))
+    c.layer(970, 3050, 0.094, 0.92, shimmer(c, 0.56, 1.74, 0.105))
     c.save()
 
 
@@ -1268,6 +1272,58 @@ for i, body_name in enumerate(BODIES):
         fx = Clip(name, 2.45 if i == 1 else 2.06)
         tumble(fx, i)
         fx.save()
+# Rally toys. Short, isolated physical cues so the third cap can ring
+# through the next turn without masking the engine or the tire noise.
+if bind("cap_pick"):
+    fx = Clip("cap_pick", .232)
+    fx.put(0., bubble(.0048, .16), .86)
+    fx.put(.008, modal([1417, 2436, 3209, 5110], .2, .047), .28)
+    fx.put(.001, pulse(.048, 1930, 7960), .11)
+    fx.save(peak=.72)
+
+if bind("star_pick"):
+    fx = Clip("star_pick", .523)
+    fx.put(.0, bubble(.0036, .13), .73)
+    fx.put(.014, modal([1163, 2104, 3225, 4114], .46, .13), .54)
+    for i in range(5):
+        fx.put(.024 + i * .022, bubble(.00295-.00031*i, .11), .37, uniform(-.44, .44))
+    fx.save(peak=.74)
+
+if bind("fizz_open"):
+    fx = Clip("fizz_open", 1.045)
+    fx.put(.0, modal([820, 2339, 2946, 3181, 6145], .27, .038), .73)
+    fx.put(.012, pulse(.093, 700, 8000, .0006, .009), .86)
+    bass(fx, .023, .79, dec=.133, start=196, end=52)
+    fx.put(.028, pulse(.94, 2900, 8790, .006, .196), .39)
+    fx.put(.043, pulse(.88, 125, 1310, .084, .226), .6)
+    for i in range(55):
+        t = uniform(.03, .62)
+        fx.put(t, bubble(uniform(.0006, .0042), .13), .21 * math.exp(-t*3.), uniform(-.62,.62))
+    fx.save()
+
+if bind("citrus"):
+    fx = Clip("citrus", .751)
+    wet(fx, .0, .75, .6)
+    bass(fx, .001, .46, dec=.106, start=263, end=68)
+    fx.put(.016, pulse(.29, 663, 2650, .0023, .039), .64)
+    fx.save()
+
+if bind("pull_tab"):
+    fx = Clip("pull_tab", .344)
+    sweep(fx, .0, .27, 336., 1590., .36, peak=.65)
+    fx.put(.114, modal([1725, 2147, 6055], .21, .06), .41)
+    fx.save(peak=.74)
+
+if bind("prize"):
+    fx = Clip("prize", .846)
+    fx.put(.0, modal([764, 1361, 2125, 3115, 4114], .67, .148), .46)
+    fx.put(.052, bubble(.0039, .19), .58, .11)
+    fx.put(.099, bubble(.0032, .16), .38, -.14)
+    fx.put(.127, modal([1580, 2222, 3639, 5106], .688, .19), .35)
+    fx.put(.019, pulse(.33, 1600, 8870, .028, .05), .23)
+    fx.save(peak=.8)
+
+variants = render(FOLDER, bank, sys.argv[1:])
 if not sys.argv[1:]:
     gd = [
         "extends RefCounted",
@@ -1281,5 +1337,8 @@ if not sys.argv[1:]:
         for name, is_loop in bank.items():
             if is_loop == looping:
                 gd += ['\t"%s": preload("res://ui/sounds/%s.wav"),' % (name, name)]
+    gd += ["}", "const VARIANTS := {"]
+    for key, names in variants.items():
+        gd.append('\t"%s": %s,' % (key, json.dumps(names)))
     gd += ["}", ""]
     (UI / "sound_bank.gd").write_text("\n".join(gd))

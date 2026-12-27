@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+#include "res://vehicles/sight_cut.gdshaderinc"
 #include "res://vehicles/abrasion.gdshaderinc"
 
 uniform int driver=1;
@@ -76,6 +77,7 @@ void vertex(){
     }
 }
 void fragment(){
+    if (cut_rival(FRAGCOORD.xy, SCREEN_UV, VIEWPORT_SIZE)) discard;
     float access=mix(.235,1.,COLOR.a);
     vec3 tone=COLOR.rgb*COLOR.rgb;
     vec3 base=tone;

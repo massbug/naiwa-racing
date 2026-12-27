@@ -1,0 +1,43 @@
+#!/bin/zsh
+# Always headless. Use an isolated test profile, even for menu/save checks.
+set -euo pipefail
+cd "${0:A:h:h:h}"
+engine=${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}
+profiles=$(mktemp -d "${TMPDIR:-/tmp}/naiwa-descent.XXXXXXXX")
+profiles=${profiles:A}
+trap '[[ "$profiles" == */naiwa-descent.???????? ]] && rm -rf -- "$profiles"' EXIT
+export HOME="$profiles" CFFIXED_USER_HOME="$profiles"
+run_descent_check() {
+ local script="$1" expected="$2"
+ shift 2
+ local logfile="$profiles/${script:t}.log"
+ "$engine" --headless --audio-driver Dummy --path "$PWD" "$@" --script "$script" 2>&1 | tee "$logfile"
+ grep -qF "$expected" "$logfile"
+ if grep -q 'ERROR:' "$logfile"; then return 1; fi
+}
+tools="$PWD/production/tools"
+run_descent_check res://race/check.gd 'Failures: 0' --quit-after 3
+run_descent_check "$tools/light_test.gd" 'Light checks failures=0' --quit-after 3
+run_descent_check "$tools/cup_test.gd" "Cup checks failures=0" --quit-after 3
+run_descent_check "$tools/summit_test.gd" 'Summit checks failures=0' --quit-after 3
+run_descent_check "$tools/summit_scene_test.gd" 'Summit scene failures=0 touch=false' --quit-after 260
+NAIWA_TOUCH=1 run_descent_check "$tools/summit_scene_test.gd" 'Summit scene failures=0 touch=true' --quit-after 260
+run_descent_check "$tools/frame_budget_test.gd" "Frame budget failures=0" --quit-after 4
+run_descent_check "$tools/chase_test.gd" "Chase failures=0" --quit-after 10
+run_descent_check "$tools/drive_audio_test.gd" "Driving audio failures=0" --quit-after 5
+run_descent_check "$tools/broadcast_test.gd" "Broadcast failures=0" --quit-after 220
+NAIWA_TOUCH=1 run_descent_check "$tools/broadcast_test.gd" "Broadcast failures=0" --quit-after 220
+run_descent_check "$tools/descent_test.gd" 'failures=0' --quit-after 3
+run_descent_check "$tools/descent_scene_test.gd" 'failures=0 touch=false' --quit-after 160
+NAIWA_TOUCH=1 run_descent_check "$tools/descent_scene_test.gd" 'failures=0 touch=true' --quit-after 160
+run_descent_check "$tools/joy_test.gd" "Controller failures=0" --quit-after 260
+NAIWA_TOUCH=1 run_descent_check "$tools/joy_test.gd" "Controller failures=0" --quit-after 260
+run_descent_check "$tools/suspension_check.gd" 'Pass 2' --quit-after 40
+run_descent_check "$tools/sight_test.gd" 'Sight checks failures 0' --quit-after 100
+NAIWA_TOUCH=1 run_descent_check "$tools/touch_test.gd" 'Touch checks passed' --quit-after 120
+NAIWA_TOUCH=1 run_descent_check "$tools/mobile_test.gd" 'PASS mobile power' --max-fps 60 --quit-after 2300
+run_descent_check "$PWD/ui/authoring/bankcheck.gd" 'Bank failures 0' --quit-after 4
+mkdir -p "$profiles/input/Library/Application Support" "$profiles/input/Library/Logs"
+export HOME="$profiles/input" CFFIXED_USER_HOME="$profiles/input" NAIWA_TEST_HOME="$profiles/input"
+run_descent_check "$tools/input_test.gd" 'Failures: 0' --max-fps 60 --quit-after 2400
+print "All headless regression groups passed"

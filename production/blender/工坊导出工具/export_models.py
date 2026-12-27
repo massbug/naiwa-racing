@@ -235,7 +235,7 @@ def build(opts: argparse.Namespace) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="从《奶团飞车》Blender 工坊导出 Godot 车辆、座舱及分离件。")
+    parser = argparse.ArgumentParser(description="从《奶蛙飞车》Blender 工坊导出 Godot 车辆、座舱及分离件。")
     parser.add_argument("--blend", type=Path, help="工坊 .blend 路径")
     parser.add_argument("--actors", type=driver_list, default=[0,1,2,3,4], help="单一编号或英文逗号分隔的车手编号")
     parser.add_argument("--rays", type=int, default=64, help="每个顶点的自遮蔽采样数，0–512")

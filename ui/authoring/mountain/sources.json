@@ -1,0 +1,168 @@
+{
+  "source": "Sound",
+  "sample_rate": 32000,
+  "takes": {
+    "rolling": {
+      "description": "柏油、泥路和碎石",
+      "length": 24.0,
+      "channels": 2,
+      "sha256": "60d6501f94def394f508a1f1263faeba30bf8ee4414c58c03324b246ce6fc347"
+    },
+    "air": {
+      "description": "迎风、头盔和衣料",
+      "length": 25.0,
+      "channels": 2,
+      "sha256": "f0cd28be8a8f8e4b01a0cc821631016ae38b89104d8ec739b7f6a19dffc809e5"
+    },
+    "hubs": {
+      "description": "轴承、飞轮和辐条",
+      "length": 24.0,
+      "channels": 1,
+      "sha256": "e1bf53f39e4181830aa696432d844c7cd02f838fcc2e2a8b349ae1bb8557e231"
+    },
+    "ground": {
+      "description": "摩擦、木板和涉水",
+      "length": 24.0,
+      "channels": 2,
+      "sha256": "baaf5ee9587fd0a3e8b9250815a34fe4f9559371a8e1356d44c127b1450b1a4a"
+    },
+    "place": {
+      "description": "山风、林地、溪水和瀑布",
+      "length": 40.0,
+      "channels": 2,
+      "sha256": "24465cdf9a2b23d82988134b10c2000e046aeb95313cb6120427f5158bc52a9c"
+    },
+    "bodies": {
+      "description": "车篮、钢皮、木架和水球",
+      "length": 28.0,
+      "channels": 1,
+      "sha256": "0cb5b1aacdecc26f91e992cdfa9a6e933359d1c3a5c6bdb07404fc4a13a9f911"
+    },
+    "breeze": {
+      "description": "掠过、树枝和旗面",
+      "length": 24.0,
+      "channels": 2,
+      "sha256": "bae59489e0dce517d0436dfa83956ad37557358a5c3da4504784621cec5c63c9"
+    },
+    "boostair": {
+      "description": "压缩气流和阀门",
+      "length": 26.0,
+      "channels": 1,
+      "sha256": "f8e7100f914c8dbc072cee59ec259da617f1f9b50bfdc0a109d5883e2474dd4b"
+    },
+    "switches": {
+      "description": "拨轮、卡扣和瓶盖",
+      "length": 24.0,
+      "channels": 1,
+      "sha256": "55f2bf4a2a0f28d61dcda9c158835a845eba861763ca26c0748e12932e98c07a"
+    },
+    "sodaFresh": {
+      "description": "拉环、气泡和喷射",
+      "length": 24.0,
+      "channels": 1,
+      "sha256": "891ebdb020ca3935f295469df6a75925b65221cfa611a317286205e6bcc28dc3"
+    },
+    "impacts": {
+      "description": "轮胎、砂土、车架和木板触地",
+      "length": 24.0,
+      "channels": 1,
+      "sha256": "87252bda99768834854e325a4d96574751341583592a62d145ad1d1dac8ae069"
+    },
+    "wet": {
+      "description": "橡胶、水花和气泡",
+      "length": 29.0,
+      "channels": 1,
+      "sha256": "f5a0d462880f23d5c009786d4eabc504bf71de2b6ab5c75c46eb8e192d7f150c"
+    },
+    "finish": {
+      "description": "场边掌声和冲线欢呼",
+      "length": 15.0,
+      "channels": 2,
+      "sha256": "c581994ef2908dcce47f739fd6a3f708ba2a434a0e1a9a045d44d403a8e9bc9a"
+    },
+    "rattle": {
+      "description": "铁壳、车篮、木架和轮辐敲击",
+      "length": 25.0,
+      "channels": 1,
+      "sha256": "35ce32b5f6366515b68f700e9caa4fb438991722a6e59837a7e9b7c908ec43c9"
+    },
+    "tension": {
+      "description": "绳、锁舌和气动冲击",
+      "length": 26.0,
+      "channels": 1,
+      "sha256": "a7378dfccbfc8c9196cb2c0d93ba2c9f5efad2b915a77bc397107caa53a411fc"
+    },
+    "rubber": {
+      "description": "急刹、轮胎摩擦和反弹",
+      "length": 25.0,
+      "channels": 1,
+      "sha256": "dd6b467d012164d3a919cd64ac2a763c19ae35dfc74d7bfeda8695eb80c8e9bd"
+    },
+    "clock": {
+      "description": "秒表、机械铃和起跑闸",
+      "length": 22.0,
+      "channels": 1,
+      "sha256": "9ac83b1dae59bd0fbca384f04997c6d0908c613383d132a0d0a0f86c6e480f13"
+    },
+    "woods": {
+      "description": "林间鸟鸣、树叶和水流",
+      "length": 25.0,
+      "channels": 2,
+      "sha256": "ddd97ff48ed2b52a1de3e97c07ce7e59c14f000beb8f23829968fb1db0e9ddc9"
+    },
+    "snap": {
+      "description": "橡胶、绳索和石子",
+      "length": 25.0,
+      "channels": 1,
+      "sha256": "d4dc6e15ff47de34fcd024c3b22cd4bd693df0a8fdb9270648d54077cc6af1a3"
+    },
+    "flypast": {
+      "description": "路边近距掠过与回声",
+      "length": 21.0,
+      "channels": 2,
+      "sha256": "047f3bd224c22f5881b2f60228974ff336c17b7019dc195cf79424327717bc43"
+    },
+    "slide": {
+      "description": "柏油轮胎侧滑",
+      "length": 11.0,
+      "channels": 1,
+      "sha256": "907535848c22d58f0c3e7eca5bd3fe7aac10e74ae9809b2bcdf17792f8e77b10"
+    },
+    "deck": {
+      "description": "木面滑板轮接缝",
+      "length": 12.0,
+      "channels": 1,
+      "sha256": "46d364c3c515c77470a2b469e335f0752e99897d498e7bd31643d9473e64159e"
+    },
+    "appla": {
+      "description": "起跑观众掌声",
+      "length": 7.0,
+      "channels": 2,
+      "sha256": "86014b8fb118de69bad839dc97de45431f201f50cd6c2fe6718fc8efdb759563"
+    },
+    "crust": {
+      "description": "粉雪、冰面摩擦和雪堆冲击",
+      "length": 26.0,
+      "channels": 1,
+      "sha256": "ccd1e48dd8518a8da2c6863ed8aa0ee856efacd198f3e0a349201645b8f5237c"
+    },
+    "kit": {
+      "description": "底鼓、鼓边、军鼓、踩镲和短吊镲",
+      "length": 19.0,
+      "channels": 2,
+      "sha256": "611937732ff4847e5f101425d3362c6f187fca30e8fb565438b909a61229a786"
+    },
+    "vinyl": {
+      "description": "唱盘起针、短划碟和回转",
+      "length": 14.0,
+      "channels": 2,
+      "sha256": "02c9b59528b65299c5ef483c9e866cd82ddf1c5afc73049114516a9501bb080c"
+    },
+    "concrete": {
+      "description": "硬轮滚动、板尾弹起、落地和急停",
+      "length": 22.0,
+      "channels": 2,
+      "sha256": "f10001570c7cd7355ae1225d78d0301a8711918f4afacb9e3308e7d2970f6fca"
+    }
+  }
+}

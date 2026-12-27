@@ -56,6 +56,7 @@ void fragment(){
 	if(textured)ink=texture(paint_map,UV).rgb;
 	float access=mix(.14,1.0,COLOR.a);
 	ALBEDO=coat*ink;
+	EMISSION=ALBEDO*(.059+.108*pow(1.-abs(dot(NORMAL,VIEW)),3.))*access;
 	ROUGHNESS=rough;
 	METALLIC=metal;
 	if(textured){

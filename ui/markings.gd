@@ -1,11 +1,23 @@
 extends RefCounted
 ## Distance fields keep thin strokes sharp at native output resolution.
-## Vector paths live in ui/authoring/markings_source.gd. The 14 px range
+## Paths live in ui/authoring/snowline.svg and markings_source.gd. A 14 px range
 ## softens the 16 px field slightly to cover small diagonal edges.
+# The Godot project name also identifies the existing save directory.
+const DISPLAY_NAME := "奶家国度"
 const CREST = preload("res://ui/crest.svg")
 const SHEET = preload("res://ui/badges.png")
-const INDEX := {"pass":0,"trail":1,"stopwatch":2,"flag":3,"swap":4,"audio":5,"muted":6,"camera":7,"shield":8,"bolt":9,
-	"flight":10,"cloud":11,"wave":12,"can":13,"bubble":14,"rope":15,"smoke":16,"exit":17,"pause":18,"play":19}
+const INDEX := {
+	"brake":0,"gas":1,"bolt":2,"mirror":3,
+	"camera":4,"pause":5,"play":6,"restart":7,
+	"checkpoint":8,"can":9,"rope":10,"sling":11,
+	"cloud":12,"wave":13,"bubbles":14,"dash":15,
+	"magnet":16,"shield":17,"flag":18,"finish":19,
+	"cap":20,"mountain":21,"rank":22,"crown":23,
+	"star":24,"shirt":25,"group":26,"gear":27,
+	"help":28,"home":29,"exit":30,"back":31,
+	"arr":32,"go":33,"ok":34,"x":35,
+	"trail":36,"audio":37,"muted":38,"flight":39
+}
 const TILE := 160.
 const SCALE := TILE / 128.
 var canvas: Control

@@ -70,7 +70,7 @@ func _face(gaze:Vector3,expression:Vector4):
 		mouth.set_instance_shader_parameter("response",Vector4(0.,0.,pose.w,0.))
 	last_face=pose
 
-func ride(t:float,s:float,gas:float,brake:float,boost:float,slide:float,accel:float,land:float,air:bool,side:float,lift:float,back:bool,casting:bool,hit:float,v:float,bounce:float):
+func ride(t:float,s:float,gas:float,brake:float,boost:float,slide:float,accel:float,land:float,air:bool,side:float,lift:float,back:bool,casting:bool,hit:float,v:float,bounce:float,shock:=0.):
 	var inhale:=sin(t*2.54-.27)+.146*sin(t*5.08+.57)
 	var arc:=clampf(s+.26*slide,-1.2,1.2)
 	var jump:=1. if air else 0.
@@ -82,6 +82,9 @@ func ride(t:float,s:float,gas:float,brake:float,boost:float,slide:float,accel:fl
 	var look:=lift*side*(.96 if back else .25)
 	var shift:=Vector3(.023*startle,.0128*inhale-.054*gas-.038*boost+.026*brake-.081*settle+.023*jump-.024*flinch-.27*bounce,.0)
 	var twist:=Vector3(-duck-.059*jump-.046*settle+.012*inhale+.151*startle,-.09*s-lift*side*(.573 if back else .107),-.237*arc+.081*flinch)
+	shift.z-=.124*shock
+	shift.y+=.067*shock
+	twist.x-=.38*shock
 	_joint(1,shift,twist)
 	var peek:=smoothstep(.13,.806,absf(s))
 	var eyes:=.022*sin(1.764*t)+.013*sin(3.591*t)
@@ -103,7 +106,7 @@ func ride(t:float,s:float,gas:float,brake:float,boost:float,slide:float,accel:fl
 			var elbow:=grip*.411+Vector3(.028*s+.022*reach*side,.63*shift.y-.017*arc*hand_sign-.014*flinch,-.13*duck+.086*reach)
 			_joint(5+k,elbow,Vector3(-.27*duck,-.032*s,-.086*s))
 	if tufts:tufts.set_instance_shader_parameter("response",Vector4(t,v,arc,settle-startle))
-	var squint:=.035+.061*speed+.092*absf(arc)+.131*boost+.227*flinch
+	var squint:=.035+.46*shock+.061*speed+.092*absf(arc)+.131*boost+.227*flinch
 	var shut:=maxf(_blink(t),maxf(squint,.77*maxf(.0,settle)))
 	var grin:=(.53*boost+.485*jump)*(.78+.22*sin(t*8.))
 	var tense:=(.286*brake+.289*absf(slide)+.047*speed)*(1.-jump)
@@ -187,3 +190,34 @@ func retire(c:Dictionary,t:float,dt:float,shadow:MeshInstance3D)->float:
 	_face(pupil,Vector4(maxf(droop,maxf(blink,_blink(t)*sit)),surprise,.273*shock+.281*sit if id==3 else .063*sit,.0))
 	shadow.set_instance_shader_parameter("ground_factor",1.-smoothstep(.018,1.53,h))
 	return smoothstep(.0,.122,age)
+
+func celebrate(clock: float,t: float,won: bool) -> void:
+	# Move the shoulder, elbow and paw together. Fade out of the last steering
+	# pose and then settle into a slower breathing and blinking pose.
+	var u := smoothstep(.13,.74,clock)
+	var phase := clock-.36
+	var cheer := (1.-smoothstep(3.27,4.3,clock))*(1. if won else .36)
+	var sway := sin(phase*7.8)
+	var hop := (.5+.5*sin(phase*6.97))*.057*cheer
+	var bob := sin(t*2.69)*.014
+	var lean := (.126 if id==4 else .056)*sway*cheer
+	_blend_joint(1,Vector3(0.,bob+hop,.0),Vector3(.016*sin(t*3.11),-.063,lean),u)
+	_blend_joint(2,Vector3(.0,bob*.37,0.),Vector3(-.063+.049*cos(phase*7.)*cheer,.013+.047*sin(t*2.09),-.066+.066*cheer*sway),u)
+	if id!=4:
+		for k in 2:
+			var raised := k==0 or id==3 and won
+			var side := float(k*2-1)
+			var motion := cheer*(.85+.16*sway) if raised else 0.
+			var palm := Vector3(side*(.177+.09*cos(phase*9.)),.384,.113)*motion
+			var elbow := Vector3(.102*side,.148,.067)*motion
+			_blend_joint(3+k,palm,Vector3(.13,.046*side,-side*(.18+.28*sway))*motion,u)
+			_blend_joint(5+k,elbow+Vector3.UP*(bob+hop)*.5,Vector3(.061,0.,-.16*side)*motion,u)
+	var grin := clampf((.47 if won else .12)+(.22+.19*sway)*cheer,0.,.98)
+	var face := Vector4(maxf(_blink(t),.08*cheer),0.,0.,grin)
+	if u>.0: _face(Vector3(.024*sin(2.15*t),-.021,.16),last_face.lerp(face,u))
+
+func _blend_joint(index: int,offset: Vector3,twist: Vector3,weight: float) -> void:
+	var old := joints.get_bone_pose_position(index)
+	var turn := joints.get_bone_pose_rotation(index)
+	joints.set_bone_pose_position(index,old.lerp(neutral[index]+offset,weight))
+	joints.set_bone_pose_rotation(index,turn.slerp(Quaternion.from_euler(twist),weight))

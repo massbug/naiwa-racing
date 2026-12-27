@@ -1,22 +1,36 @@
-# 奶团飞车的 macOS 安装包
+# 奶家国度
 
-已发布的 v2.0.0 可从 [Releases](https://github.com/massbug/naiwa-racing/releases/tag/v2.0.0) 下载。安装盘是构建任务生成并通过 Apple 公证的原件。
+## macOS 安装包
+
+已发布的旧名版本 v2.0.0 可从 [Releases](https://github.com/massbug/naiwa-racing/releases/tag/v2.0.0) 下载。安装盘是构建任务生成并通过 Apple 公证的原件。
 
 ## 发布新版本
 
-在 [macOS 工作流](https://github.com/massbug/naiwa-racing/actions/workflows/macos.yml) 选择 **Run workflow**，分支选择 `main`，填写版本号，例如 `2.0.1`。三种模式分开运行。
+在 [跨平台发布工作流](https://github.com/massbug/naiwa-racing/actions/workflows/macos.yml) 选择 **Run workflow**，分支选择 `main`，填写版本号，例如 `2.1.0`。三种模式分开运行。
 
 | 模式 | 结果 |
 | --- | --- |
-| `release` | 构建、签名、公证并自动发布两份 DMG 和一个 SHA-256 清单，标记为 Latest |
-| `build` | 仅运行 Godot 测试和导出，保存临时签名的 ZIP |
+| `release` | 并行构建三端，校验 Android 本机签名和 Apple 公证后发布四份安装包及校验清单 |
+| `build` | 仅运行 macOS 测试和导出，保存临时签名的 ZIP |
 | `verify` | 只读复核指定正式版的标签、公开下载和校验值。在签名构件保留期间还会对比两份 Actions 原件及公证回执 |
 
-也可在当前 `main` 顶端新建并推送形如 `v2.0.1` 的标签。[标签工作流](../../.github/workflows/macos-tag.yml) 验证目标后，在 `main` 上触发同一套发布流程。发布前会再次核对标签指向。两种方式任选其一。普通分支推送和拉取请求不会发布。工作流使用 GitHub 内置令牌创建标签时不会递归触发推送任务，详见 [GitHub 触发规则](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)。
+也可在当前 `main` 顶端新建并推送形如 `v2.1.0` 的标签。[标签工作流](../../.github/workflows/macos-tag.yml) 验证目标后，在 `main` 上触发同一套发布流程。发布前会再次核对标签指向。两种方式任选其一。普通分支推送和拉取请求不会发布。工作流使用 GitHub 内置令牌创建标签时不会递归触发推送任务，详见 [GitHub 触发规则](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)。
 
 正式版需要递增的三段式版本号。导出时将版本同时写入两份应用的 `CFBundleShortVersionString` 和 `CFBundleVersion`。首版 v2.0.0 由 [原始工作流](https://github.com/massbug/naiwa-racing/actions/runs/49108488015) 生成，短版本号为 2.0，构建版本为 2.0.0，安装盘在验收后上传到 Release。后续正式版由独立的 `publish` 任务完成上传。
 
-只有 `publish` 任务能写入 Release，任务不接收 Apple 私钥。它只从本次运行读取两种已签名构件，核对来源、版本、游戏内容摘要、公证记录和证书指纹，再创建草稿。只有三个附件在 GitHub 上的摘要全部匹配才公开草稿。上传中断后可重跑同一次运行中失败的任务，已核对的附件会复用。已有正式版和其他运行的草稿不会被覆盖。
+### Android 签名与发布
+
+`release` 模式会在 Android 导出后创建本次运行专用的草稿。维护者从该次运行获取未签名 APK，使用原签名密钥在本机签名，再将正式 APK 上传到该草稿。请先确认运行对应的分支、源码提交和版本号。下例中的 `RUN_ID`、`VERSION`（不含 v）、`BUILD_TOOLS`、`KEYSTORE`、`KEY_ALIAS` 由维护者设置，使用空目录执行，密码在本机提示时输入。
+
+```sh
+gh run download "$RUN_ID" -R massbug/naiwa-racing -n "NaiwaRacing-Android-arm64-unsigned-$VERSION"
+"$BUILD_TOOLS/zipalign" -P 16 -f 4 NaiwaRacing-Android-arm64-unsigned.apk aligned.apk
+"$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-key-alias "$KEY_ALIAS" --v1-signing-enabled false --v4-signing-enabled false --out NaiwaRacing-Android-arm64-release.apk aligned.apk
+"$BUILD_TOOLS/apksigner" verify --print-certs NaiwaRacing-Android-arm64-release.apk
+gh release upload "v$VERSION" -R massbug/naiwa-racing NaiwaRacing-Android-arm64-release.apk
+```
+
+`publish` 核对 Android 正式证书和签名前后每项文件内容、Windows 构建摘要、两个 Mac 包的来源、版本、公证记录和证书。五个附件在 GitHub 上的摘要全部匹配后才发布为 Latest。若签名未及时完成，可在上传后重跑同一次运行的失败任务。已有正式版和其他运行的草稿不会被覆盖。
 
 ## 安装版本
 
@@ -29,13 +43,15 @@
 
 v2.0.0 的两份安装盘有相同的 628 个游戏文件。M3 版多带了 150 组共 1,429 个着色器变体，安装盘约大 103 MiB。两版提供相同的画质选项、赛道和音效。
 
+《奶家国度》开发版的 M3 预编译库覆盖车库、瓶盖光晕和换圈计时通道。两份本地导出的游戏文件逐项一致，M3 包额外提供 168 组共 1,694 个 Metal 变体。用 `production/macos/build` 一次生成两个版本，在 M3 上打开输出目录下的 `m3/奶家国度.app`。用 `production/tools/mac_build` 直接导出的通用包在第一次显示三维场景时仍可能需要较长时间编译。[复测方法](../README.md)介绍了用独立目录采集启动和行驶数据的步骤。
+
 ## 如何核验
 
 从正式发行页下载时，选择一个 DMG 及同页的 `SHA256SUMS.txt`。可运行 `shasum -a 256 文件名.dmg`，将输出与校验文件中相同文件名的条目核对。
 
 从 Actions 下载时，先确认运行关联的仓库和提交。选择名称以 `NaiwaRacing-macOS-` 开头的构件。下载后解压，会得到安装盘、`receipt.json` 和 `SHA256SUMS.txt`。名称以 `export-` 开头的构件只是构建阶段的临时签名中间文件。
 
-在解压出的文件夹内运行下面的命令。通过校验后打开安装盘，将「奶团飞车」拖进「应用程序」。
+在解压出的文件夹内运行下面的命令。通过校验后打开安装盘，将「奶家国度」拖进「应用程序」。
 
 ```sh
 shasum -a 256 -c SHA256SUMS.txt

@@ -60,7 +60,7 @@ func _frame(scene:String,local:int):
   position_delta=maxf(position_delta,cam.global_position.distance_to(ref[0].origin))
   fov_delta=maxf(fov_delta,absf(cam.fov-ref[1]))
   if "shutter" in game and game.shutter:
-   var disk=game.Shutter.light(cam,game.stage.sun.light_energy,game.stage.last_tint)
+   var disk=game.Shutter.light(cam,game.stage.sun.light_energy,game.stage.last_tint,game.stage.to_sun)
    var moving=game.state=="race" and cam.mode!=3 and local>3
    game.shutter.update(STEP,moving,clampf(c.v/45.,0.,1.2),cam.seat.visible,cam.boom,cam.near_miss,cam.flow_center,quality,disk)
  else:

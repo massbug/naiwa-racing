@@ -1,17 +1,18 @@
 extends Control
-## Native frame from production/tools/hero.gd ("five"). Only independent
+## Native frame from production/tools/hero.gd ("naiwa"). Only independent
 ## texture files and pure byte decompression run on workers. Packed scenes,
 ## GDScript preloads and all nodes stay on the scene thread.
 const GAME="res://rally.tscn"
 const COVER=preload("res://ui/summit.jpg")
-const CREST=preload("res://ui/crest.svg")
+const Marks=preload("res://ui/markings.gd")
+const CREST=Marks.CREST
 const HEAD=preload("res://ui/Rally800.ttf")
 const BODY=preload("res://ui/Rally500.ttf")
 const NUMBER=preload("res://ui/ApexDisplay.ttf")
 const PAPER=Color("fffdf7")
-const LIGHT=Color("ff8a4a")
+const LIGHT=Color("ff8041")
 const DESIGN=Vector2(1600.,900.)
-const SETTINGS="user://rally.cfg"
+const Save=preload("res://runtime/save.gd")
 const MAPS={
  "alpine/":"radiance.jpg cumulus.jpg tunnel.hdr",
  "grove/":"trail_ao.png pass_ao.png",
@@ -19,7 +20,7 @@ const MAPS={
  "textures/":"aerial_grass_rock_diff.jpg bark.jpg grooves.jpg day.hdr rock_face_03_nor_gl.jpg rock_face_03_diff.jpg extra3.png extra4.png extra5.png extra6.png extra8.png extra9.png extra10.png extra11.png extra12.png extra13.png extra14.png",
  "grove/textures/":"lichen.jpg lichen_n.jpg sprays.webp pine.jpg pine_n.jpg spruce.webp swordfern.webp celandine.webp schist.jpg schist_n.jpg stump.jpg stump_n.jpg dry.jpg dry_n.jpg",
  "masonry/":"pour.jpg pour_nh.png lichen.jpg lichen_nh.png",
- "features/printed/":"finish.png boards.png fence.png"
+ "features/printed/":"finish.png boards.png fence.png raceprint.svg"
 }
 var pack:=preload("res://runtime/arrival.gd").new()
 var tasks:Array[String]=[]
@@ -42,10 +43,13 @@ var silent:=false
 var score
 var game
 var level:=1
-var started:int
+var displayed:=.0
+var revealing:=false
+var first_draw_pending:=false
 var probe:=false
 
 func _enter_tree():
+ get_window().title=Marks.DISPLAY_NAME
  # Use the current screen's working area on Retina displays. Keep the requested
  # frame size for editor embedding, capture, benchmarks and windowed launches.
  if DisplayServer.get_name()!="macOS" or not Engine.get_write_movie_path().is_empty():return
@@ -60,12 +64,12 @@ func _enter_tree():
   window.mode=Window.MODE_MAXIMIZED
 
 func _ready():
- started=Time.get_ticks_usec()
+ if OS.has_feature("mobile") and DisplayServer.get_name()!="headless":Engine.max_fps=30
  timeline["start"]=Time.get_ticks_msec()
  test="--benchmark" in OS.get_cmdline_user_args() and not OS.get_environment("NAIWA_METRICS").is_empty()
  probe="--switch-check" in OS.get_cmdline_user_args() and not OS.get_environment("TAKES").is_empty()
  if probe:get_tree().root.add_child.call_deferred(load("res://runtime/travel.gd").new())
- settings.load(SETTINGS)
+ Save.read_into(settings)
  silent=settings.get_value("game","muted",false)
  var default_quality:=2 if OS.has_feature("mobile") else 1
  level=clampi(settings.get_value("game","quality",default_quality),0,2)
@@ -110,7 +114,10 @@ func _images():
   else:
    _error(path)
    return
- while not queued.is_empty() and requests.size()<8:
+ # Serialize dummy texture uploads for repeatable headless scene tests.
+ # Keep the mobile/desktop render paths at their existing parallel depth.
+ var max_requests:=1 if DisplayServer.get_name()=="headless" else 8
+ while not queued.is_empty() and requests.size()<max_requests:
   var path:String=queued.pop_front()
   if ResourceLoader.load_threaded_request(path)==OK:requests.append(path)
   else:
@@ -119,11 +126,16 @@ func _images():
 
 func _process(_dt:float):
  if failed:return
- time=(Time.get_ticks_usec()-started)*.000001
+ # A slow upload must not make the next animation frame jump forward.
+ var tick:=minf(_dt,.033)
+ time+=tick
+ displayed=move_toward(displayed,amount,tick*maxf(.55,8.*(amount-displayed)))
+ if revealing and displayed>=1.:
+  modulate.a=move_toward(modulate.a,0.,tick*4.5)
  if loading:
   _images()
   if failed:return
-  var deadline=Time.get_ticks_usec()+9000
+  var deadline=Time.get_ticks_usec()+(4000 if OS.has_feature("mobile") else 9000)
   while step<tasks.size():
    var item=ResourceLoader.load(tasks[step])
    if not item:
@@ -143,6 +155,7 @@ func _process(_dt:float):
  queue_redraw()
 
 func _enter():
+ await get_tree().process_frame
  var scene=ResourceLoader.load(GAME) as PackedScene
  if scene==null:
   _error(GAME)
@@ -150,7 +163,7 @@ func _enter():
  pinned.append(scene)
  timeline["scene_loaded"]=Time.get_ticks_msec()
  amount=.78
- message="准备雪岭公路"
+ message="组装车手与赛道"
  await get_tree().process_frame
  var tree=get_tree()
  var viewport=get_viewport()
@@ -168,14 +181,22 @@ func _enter():
  # band is attached. Instancing happens once per scene, never on a key press.
  amount=.83
  timeline["attached"]=Time.get_ticks_msec()
+ message="准备雪岭公路"
  await tree.process_frame
  game.prepare_course(false)
  amount=.9
  message="准备雾林速降"
  await tree.process_frame
  game.prepare_course(true)
- amount=.96
- message="准备发车"
+ # The first 3D submission can block the main loop while the driver
+ # builds its pipelines. Show the last *completed* step before submitting,
+ # and reserve the last segment for an actual rendered frame.
+ first_draw_pending=true
+ amount=.94
+ displayed=amount
+ message="正在准备 3D 画面"
+ queue_redraw()
+ if DisplayServer.get_name()!="headless":await RenderingServer.frame_post_draw
  await tree.process_frame
  game.muted=silent
  game.sound.toggle(silent)
@@ -183,10 +204,17 @@ func _enter():
  if score:score.follow(game)
  pinned.clear()
  viewport.disable_3d=false
- ready_for_track=true
- amount=1.
  timeline["bands"]=Time.get_ticks_msec()
  if DisplayServer.get_name()!="headless":await RenderingServer.frame_post_draw
+ timeline["first_3d"]=Time.get_ticks_msec()
+ first_draw_pending=false
+ ready_for_track=true
+ message="准备发车"
+ amount=1.
+ if not test and not probe and DisplayServer.get_name()!="headless":
+  print("Naiwa startup (ms)   assets ",timeline.resources-timeline.start,"   stage ",timeline.bands-timeline.resources,"   first 3D ",timeline.first_3d-timeline.bands,"   total ",timeline.first_3d)
+  revealing=true
+  while modulate.a>0.:await tree.process_frame
  entered=true
  set_process(false)
  hide()
@@ -204,7 +232,7 @@ func _unhandled_key_input(event:InputEvent):
  if event.keycode==KEY_M:
   silent=not silent
   settings.set_value("game","muted",silent)
-  settings.save(SETTINGS)
+  settings.save(Save.FILE)
   if score:score.silence(silent)
   if game:
    game.muted=silent
@@ -219,52 +247,82 @@ func _exit_tree():
  if not entered and is_instance_valid(score):score.stop()
 
 func _shade(y:float,d:float,high:float,low:float):
- var a:=Color(.013,.029,.045,high)
- var b:=Color(.013,.029,.045,low)
- draw_polygon(PackedVector2Array([Vector2(0.,y),Vector2(1600.,y),Vector2(1600.,y+d),Vector2(0.,y+d)]),PackedColorArray([a,a,b,b]))
+ var a:=Color(.023,.032,.038,high)
+ var b:=Color(.023,.032,.038,low)
+ draw_polygon(PackedVector2Array([Vector2(0.,y),Vector2(size.x,y),Vector2(size.x,y+d),Vector2(0.,y+d)]),PackedColorArray([a,a,b,b]))
+
+static func cover_rect(view:Vector2,_seconds:float)->Rect2:
+ # The lineup sits low in the photograph. Crop more sky than road on phones.
+ var extent:=DESIGN*maxf(view.x/DESIGN.x,view.y/DESIGN.y)
+ return Rect2((view-extent)*Vector2(.5,.77),extent)
+
+# Keep the loading page independent of race code and the HUD. The same
+# launch composition can be previewed at different sizes by the art tools.
+func _wordmark(fit:Vector2,zoom:float,title:String,typeface:Font=HEAD):
+ var size_px:=mini(116,floori(500./maxi(1,title.length())))
+ var anchor:=fit+Vector2(800.,169.)*zoom
+ var letters:=typeface.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,size_px).x
+ var left:=anchor-Vector2(letters*.5+75.,.0)*zoom
+ draw_set_transform(left,0.,Vector2.ONE*zoom)
+ draw_texture_rect(CREST,Rect2(-6.,-39.,119.,83.),false)
+ var start:=left+Vector2(145.,.0)*zoom
+ var base:=(typeface.get_ascent(size_px)-typeface.get_descent(size_px))*.5
+ draw_set_transform_matrix(Transform2D(Vector2.RIGHT*zoom,Vector2(-.152,1.)*zoom,start))
+ draw_string(typeface,Vector2(1.,base+3.),title,HORIZONTAL_ALIGNMENT_LEFT,-1,size_px,Color(.008,.012,.015,.37))
+ draw_string(typeface,Vector2(.0,base),title,HORIZONTAL_ALIGNMENT_LEFT,-1,size_px,PAPER)
+ draw_set_transform(fit,0.,Vector2.ONE*zoom)
+ for side in [-1.,1.]:draw_line(Vector2(800.+side*155.,266.),Vector2(800.+side*259.,266.),Color(PAPER,.6),1.4,true)
+ var word:="NAIWA RACING"
+ var pen:=800.-(NUMBER.get_string_size(word,HORIZONTAL_ALIGNMENT_LEFT,-1,30).x+5.1*(word.length()-1))*.5
+ for letter in word:
+  draw_char(NUMBER,Vector2(pen,276.),letter,30,LIGHT)
+  pen+=NUMBER.get_string_size(letter,HORIZONTAL_ALIGNMENT_LEFT,-1,30).x+5.1
+ draw_set_transform_matrix(Transform2D.IDENTITY)
 
 func _draw():
  var scale0:=minf(size.x/DESIGN.x,size.y/DESIGN.y)
  if scale0<.01:return
- draw_rect(Rect2(Vector2.ZERO,size),Color("0d1517"))
+ draw_texture_rect(COVER,cover_rect(size,time),false)
+ _shade(0.,size.y*.5,.63,.0)
+ _shade(size.y*.79,size.y*.21,.0,.72)
+ # Snow moves independently of the photograph and stays clear of the footer.
+ for i in 48:
+  var depth:=.35+.65*fmod(i*.618,1.)
+  var pos:=Vector2(fposmod(i*317.5-time*49.*depth,size.x+20.)-10.,fposmod(i*193.1+time*78.*depth,size.y*.83))
+  var fade:=sin(PI*pos.y/(size.y*.83))
+  draw_line(pos,pos+Vector2(-2.4,4.)*depth,Color(PAPER,.69*fade*depth),depth*3.,true)
+ # The typography stays inside the safe 16:9 frame, independently of the photo.
  var fit:=(size-DESIGN*scale0)*.5
+ # On wide displays the artwork naturally crops into the sky. Keep
+ # the baseline of the Latin wordmark above the driver's eyes.
+ var top=cover_rect(size,time)
+ var available=maxf(0.,top.position.y+top.size.y*.382-fit.y)
+ var title_scale=minf(scale0,maxf(.72*scale0,available/282.))
+ var badge=fit+Vector2(800.*(scale0-title_scale),0.)
+ _wordmark(badge,title_scale,Marks.DISPLAY_NAME)
  draw_set_transform(fit,0.,Vector2.ONE*scale0)
- var z=1.005+.047*(1.-exp(-.42*time))+.004*sin(.81*time)
- var crop=DESIGN*(z-1.)
- draw_texture_rect(COVER,Rect2(-crop*Vector2(.5+.14*sin(time*.39),.68),DESIGN*z),false)
- _shade(.0,463.,.56,.0)
- _shade(663.,237.,.0,.86)
- var anchor:=fit+Vector2(800.,204.)*scale0
- var letters:=HEAD.get_string_size("奶团飞车",HORIZONTAL_ALIGNMENT_LEFT,-1,119).x
- draw_set_transform(anchor-Vector2(letters*.5+67.,.0)*scale0,0.,Vector2.ONE*scale0)
- draw_texture_rect(CREST,Rect2(-8.,-69.,118.,83.),false)
- var start=anchor+Vector2(-letters*.5+64.,.0)*scale0
- draw_set_transform_matrix(Transform2D(Vector2.RIGHT*scale0,Vector2(-.152,1.)*scale0,start))
- draw_string(HEAD,Vector2(1.,16.),"奶团飞车",HORIZONTAL_ALIGNMENT_LEFT,-1,119,Color(.008,.022,.04,.25))
- draw_string(HEAD,Vector2(0.,11.),"奶团飞车",HORIZONTAL_ALIGNMENT_LEFT,-1,119,PAPER)
- draw_set_transform(fit,0.,Vector2.ONE*scale0)
- var line=Color(1.,.98,.96,.69)
- for side in [-1.,1.]:draw_line(Vector2(800.+side*149.,263.),Vector2(800.+side*256.,263.),line,1.4,true)
- var word="MILKY RALLY"
- var pen=800.-(NUMBER.get_string_size(word,HORIZONTAL_ALIGNMENT_LEFT,-1,30).x+66.)*.5
- for letter in word:
-  draw_char(NUMBER,Vector2(pen,273.),letter,30,LIGHT)
-  pen+=NUMBER.get_string_size(letter,HORIZONTAL_ALIGNMENT_LEFT,-1,30).x+6.6
- var pct:=roundi(amount*100.)
+ var pct:=floori(displayed*100.)
  var y:=836.
- var span:=clampf(amount,.0,1.)*1446.
+ var span:=clampf(displayed,.0,1.)*1446.
  for i in 3:
   var v:=Vector2(78.+14.*i,y-9.)
   var pulse:=.36+.64*pow(.5+.5*cos(time*8.-1.23*i),2.)
   draw_polyline(PackedVector2Array([v+Vector2(0.,-10.),v+Vector2(8.,0.),v+Vector2(0.,10.)]),Color(LIGHT,pulse),4.,true)
  draw_string(BODY,Vector2(141.,y),message,HORIZONTAL_ALIGNMENT_LEFT,-1,23,PAPER)
+ if first_draw_pending:
+  draw_string(BODY,Vector2(462.,y),"首次打开可能要编译着色器，下次可复用缓存",HORIZONTAL_ALIGNMENT_LEFT,-1,22,Color(PAPER,.87))
  if not failed:
   draw_string(NUMBER,Vector2(1387.,y),"%d"%pct,HORIZONTAL_ALIGNMENT_RIGHT,105,32,PAPER)
   draw_string(BODY,Vector2(1500.,y-1.),"%",HORIZONTAL_ALIGNMENT_LEFT,-1,22,LIGHT)
- draw_rect(Rect2(77.,858.,1446.,4.),Color(1.,1.,1.,.23))
- draw_rect(Rect2(77.,858.,span,4.),LIGHT)
- if not failed:draw_rect(Rect2(77.+maxf(0.,span-8.),855.,8.,10.),PAPER)
- if not test:
+ draw_rect(Rect2(77.,858.,1446.,5.),Color(1.,1.,1.,.23))
+ draw_rect(Rect2(77.,858.,span,5.),LIGHT)
+ if not failed:
+  var head:=77.+span
+  for i in 15:
+   var x:=head-fmod(time*220.+i*8.,120.)
+   if x>=77.:draw_rect(Rect2(x,858.,minf(8.,head-x),5.),Color(PAPER,.72*(1.-(head-x)/120.)))
+  draw_line(Vector2(head-3,868.),Vector2(head+3,853.),PAPER,4.,true)
+ if not test and not OS.has_feature("mobile"):
   draw_rect(Rect2(77.,61.,27.,27.),Color(PAPER,.69),false,1.5)
   draw_string(NUMBER,Vector2(84.,81.),"M",HORIZONTAL_ALIGNMENT_LEFT,-1,18,PAPER)
   draw_string(BODY,Vector2(116.,81.),"声音关" if silent else "声音开",HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color(PAPER,.92))

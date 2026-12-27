@@ -48,8 +48,8 @@ func drive(inside:bool,s:float):
    if lamp.visible:
     if first!=previous:
      lamp.position=guide.pose(start,(-1. if j==0 else 1.)*3.81,true,2.97)
-     lamp.light_color=Color("ffe2be") if idx%4==0 else Color("d8e6f7")
-    lamp.light_energy=(7.62 if idx%4==0 else 6.08)*factor
+     lamp.light_color=Color("ffaf68") if idx%4<2 else Color("a4d7ff")
+    lamp.light_energy=(9.13 if idx%4<2 else 7.72)*factor
  if previous!=first:
   for i in range(2*count,10):lamps[i].visible=false
  previous=first

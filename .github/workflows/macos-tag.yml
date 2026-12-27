@@ -1,4 +1,4 @@
-name: Start a macOS release from a version tag
+name: Start a cross-platform release from a version tag
 on:
   push:
     tags: ['v*']

@@ -5,6 +5,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import uuid
+import zipfile
+import portable
 
 import release as r
 
@@ -39,10 +41,33 @@ class ReleaseTest(unittest.TestCase):
                           architectures=["arm64", "x86_64"])
             (p / "receipt.json").write_text(json.dumps(report))
             (p / r.CHECKSUMS).write_text(f"{digest}  {filename}\n")
+        windows = self.pair / r.WINDOWS
+        windows.write_bytes(b"windows")
+        self.env.update(WINDOWS_SHA256=r.digest(windows), ANDROID_PAYLOAD="payload")
         for key, fake in [("gh", self.cli), ("pages", self.pages), ("api", self.api)]:
             change = patch.object(r, key, fake)
             change.start()
             self.addCleanup(change.stop)
+
+        for change in (patch.object(r.subprocess, "run", self.download),
+                       patch.object(r, "verify_android", self.verify_apk)):
+            change.start()
+            self.addCleanup(change.stop)
+
+    def download(self, args, stdout, check):
+        self.assertEqual(args[:3], ["gh", "api", f"repos/{r.REPO}/releases/assets/5"])
+        self.assertTrue(check)
+        stdout.write(b"android")
+
+    def verify_apk(self, path, expected):
+        self.assertEqual(path.read_bytes(), b"android")
+        if expected != "payload":
+            raise ValueError("APK mismatch")
+
+    def prepare_release(self):
+        r.stage(self.env)
+        self.entry["assets"].append(dict(name=r.ANDROID, id=5, state="uploaded", size=7,
+            digest="sha256:" + r.sha256(b"android").hexdigest()))
 
     def pages(self, endpoint):
         if endpoint == "tags":
@@ -78,7 +103,7 @@ class ReleaseTest(unittest.TestCase):
             self.assertEqual(args[1], "edit")
             self.assertIn("--draft=false", args)
             self.assertIn("--latest", args)
-            self.assertEqual(set(self.uploads), {*r.filenames(), r.CHECKSUMS})
+            self.assertEqual(set(self.uploads), {*r.filenames(), r.WINDOWS, r.CHECKSUMS})
             self.entry["draft"] = False
             self.tag = args[args.index("--target")+1]
             self.published += 1
@@ -91,7 +116,39 @@ class ReleaseTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 r.parse_version(value)
 
+    def test_payload_and_stamp(self):
+        apk = self.root / "unsigned.apk"
+        with zipfile.ZipFile(apk, "w") as z:
+            z.writestr("classes.dex", b"abc")
+            z.writestr("AndroidManifest.xml", b"game")
+        expected = portable.payload(apk)
+        with zipfile.ZipFile(apk, "a") as z:
+            z.writestr("extra", b"")
+        self.assertNotEqual(portable.payload(apk), expected)
+        cfg = self.root / "preset"
+        cfg.write_text('version/code=1\nversion/name="1"\napplication/product_version="1"\napplication/file_version="1"\n')
+        portable.stamp(cfg, "2.11.3")
+        self.assertIn('version/code=21103', cfg.read_text())
+        self.assertIn('application/file_version="2.11.3.0"', cfg.read_text())
+        with self.assertRaises(ValueError):
+            portable.stamp(cfg, "2.11.3;exit")
+
+    def test_wrong_windows_archive(self):
+        self.prepare_release()
+        (self.pair / r.WINDOWS).write_bytes(b"different")
+        with self.assertRaises(ValueError):
+            r.publish(self.env)
+        self.assertTrue(self.entry["draft"])
+
+    def test_wrong_apk(self):
+        self.prepare_release()
+        self.env["ANDROID_PAYLOAD"] = "other"
+        with self.assertRaises(ValueError):
+            r.publish(self.env)
+        self.assertEqual(self.uploads, [])
+
     def test_dispatch_and_immutable_release(self):
+        self.prepare_release()
         r.publish(self.env)
         self.assertEqual(self.published, 1)
         with self.assertRaises(ValueError):
@@ -105,6 +162,7 @@ class ReleaseTest(unittest.TestCase):
                 r.publish(self.env)
         self.assertEqual(self.created, 0)
         self.tag = self.env["GITHUB_SHA"]
+        self.prepare_release()
         r.publish(self.env)
         self.assertEqual(self.published, 1)
 
@@ -133,6 +191,7 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(self.created, 0)
 
     def test_corrupt_remote_asset_stays_private(self):
+        self.prepare_release()
         self.corrupt_upload = True
         with self.assertRaises(ValueError):
             r.publish(self.env)
@@ -140,6 +199,7 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(self.published, 0)
 
     def test_resume_only_own_run(self):
+        self.prepare_release()
         def interrupt(*args):
             if len(self.uploads) == 1:
                 raise RuntimeError("Connection closed")
@@ -149,10 +209,11 @@ class ReleaseTest(unittest.TestCase):
         self.assertTrue(self.entry["draft"])
         with self.assertRaises(ValueError):
             r.existing("2.1.0", self.env["GITHUB_SHA"], "900")
+        (self.pair / r.ANDROID).unlink()  # new runner on retry
         r.publish(self.env)
         self.assertEqual(self.created, 1)
         self.assertEqual(self.published, 1)
-        self.assertEqual(len(self.uploads), 3)
+        self.assertEqual(len(self.uploads), 4)
 
 
 if __name__ == "__main__":

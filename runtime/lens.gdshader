@@ -48,8 +48,13 @@ void fragment(){
  }
  vec2 v=2.*p-1.;
  float y=dot(c,vec3(.2126,.7152,.0722));
- c+=c*(1.-c)*(.17*y-.074);
+ // A gentle print curve. Coloured canopy shadows stay open, while
+ // damp highlights keep their hue instead of clipping to grey.
+ c+=c*(1.-c)*(.244*y-.109);
+ vec3 shade=vec3(-.005,.004,.009)*(1.-smoothstep(.21,.56,y));
+ vec3 sunlight=vec3(.013,.004,-.009)*smoothstep(.54,.87,y);
+ c+=mix(shade,sunlight,smoothstep(.28,.71,y))*smoothstep(.035,.18,y)*(1.-smoothstep(.78,1.,y));
  c+=vec3(-.004,.001,.006)*(1.-smoothstep(.08,.44,y))*smoothstep(.01,.14,y);
- c*=1.-(.051+.15*impulse)*smoothstep(.26,1.93,dot(v,v));
+ c*=1.-(.079+.15*impulse)*smoothstep(.26,1.93,dot(v,v));
  COLOR=vec4(c,1.);
 }

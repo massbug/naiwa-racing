@@ -1,9 +1,18 @@
 shader_type spatial;
+#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx, sss_mode_skin;
+#else
+render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+varying vec4 pigment;
+#endif
+#include "res://vehicles/sight_cut.gdshaderinc"
 #include "res://vehicles/abrasion.gdshaderinc"
 instance uniform vec4 features=vec4(.154,2.079,.060,1.);
 varying vec3 place;
 void vertex(){
+#if CURRENT_RENDERER != RENDERER_FORWARD_PLUS
+    pigment=vec4(COLOR.rgb*COLOR.rgb,COLOR.a);
+#endif
     place=VERTEX;
     if(kind==3){
         float tip=smoothstep(1.912,2.368,VERTEX.y);
@@ -19,6 +28,27 @@ void vertex(){
     }
 }
 void fragment(){
+    if (cut_rival(FRAGCOORD.xy, SCREEN_UV, VIEWPORT_SIZE)) discard;
+#if CURRENT_RENDERER != RENDERER_FORWARD_PLUS
+    // Keep the painted mesh colours on mobile without the screen-space skin pass.
+    vec3 q=vec3(kind==0?UV.x:place.x,UV2);
+    vec2 coords=vec2(q.x+.517*q.z,q.y+.227*q.z);
+    vec3 grain=texture(marks,coords*1.338).rgb;
+    float access=mix(.31,1.,pigment.a);
+    vec3 base=pigment.rgb*(.94+.12*grain.g);
+    if(wear.x+wear.y>.001){
+        vec2 grime=deposit(q,UV2.x,access,0.,1.);
+        base=mix(base,mix(vec3(.213,.134,.076),vec3(.078,.041,.019),wear.y),grime.x);
+    }
+    base=mix(base,vec3(.046,.038,.035),wear.w*(.68+.31*grain.r));
+    ALBEDO=base;
+    ROUGHNESS=.56+.12*grain.b;
+    SPECULAR=.25;
+    AO=access;
+    AO_LIGHT_AFFECT=.318;
+    RIM=.065;
+    RIM_TINT=.79;
+#else
     float access=mix(.31,1.,COLOR.a);
     vec3 base=COLOR.rgb*COLOR.rgb;
     // Rest projection prevents the skin grain from shimmering during motion.
@@ -113,6 +143,8 @@ void fragment(){
         scatter*=1.-.86*soot;
     }
     ALBEDO=max(base,vec3(0.));
+    float soft_rim=pow(1.-max(0.,dot(NORMAL,VIEW)),2.8);
+    EMISSION=ALBEDO*access*(.078+.16*soft_rim) + vec3(.023,.035,.045)*soft_rim;
     NORMAL=n;
     ROUGHNESS=clamp(roughness,.287,.935);
     SPECULAR=spec;
@@ -125,4 +157,5 @@ void fragment(){
     SSS_TRANSMITTANCE_BOOST=.11;
     RIM=.078*(1.-.67*wear.w);
     RIM_TINT=.79;
+#endif
 }
