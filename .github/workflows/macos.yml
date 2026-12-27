@@ -186,7 +186,7 @@ jobs:
           cd "$RUNNER_TEMP"
           echo "$EXPECTED  incoming/$PRODUCT.zip" | shasum -a 256 -c -
           ditto -x -k "incoming/$PRODUCT.zip" verified
-          curl --fail --silent --show-error --location --retry 4 \
+          curl --fail --silent --show-error --location --connect-timeout 30 --retry 4 --retry-all-errors \
             https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o DeveloperIDG2CA.cer
       - name: Verify game, sign, notarize, staple and assess the installed application
         env:

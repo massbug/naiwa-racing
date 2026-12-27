@@ -6,8 +6,8 @@ root="$RUNNER_TEMP/engine"
 mkdir "$root"
 cd "$root"
 base=https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable
-curl --fail --location --silent --show-error --retry 4 "${base}_macos.universal.zip" -o editor.zip
-curl --fail --location --silent --show-error --retry 4 "${base}_export_templates.tpz" -o templates.tpz
+curl --fail --location --silent --show-error --connect-timeout 30 --retry 4 --retry-all-errors "${base}_macos.universal.zip" -o editor.zip
+curl --fail --location --silent --show-error --connect-timeout 30 --retry 4 --retry-all-errors "${base}_export_templates.tpz" -o templates.tpz
 shasum -a 256 -c - <<'SUMS'
 c58a24e31d720be9d62f60cb5627c4e695fb72f21b0cfe1bc9ccaa9a3b3ba63e  editor.zip
 f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011  templates.tpz

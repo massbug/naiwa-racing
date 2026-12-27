@@ -42,8 +42,8 @@ jobs:
           mkdir -p "$root"
           cd "$root"
           base=https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable
-          curl --fail --location --silent --show-error --retry 4 "${base}_linux.x86_64.zip" -o editor.zip
-          curl --fail --location --silent --show-error --retry 4 "${base}_export_templates.tpz" -o templates.tpz
+          curl --fail --location --silent --show-error --connect-timeout 30 --retry 4 --retry-all-errors "${base}_linux.x86_64.zip" -o editor.zip
+          curl --fail --location --silent --show-error --connect-timeout 30 --retry 4 --retry-all-errors "${base}_export_templates.tpz" -o templates.tpz
           echo "f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011  templates.tpz" | sha256sum -c -
           echo "cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4  editor.zip" | sha256sum -c -
           unzip -q editor.zip
