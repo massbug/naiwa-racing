@@ -77,7 +77,9 @@ def stage_data(x):
 class Zstd:
  def __init__(self):
   try:self.dylib=ct.CDLL('libzstd.dylib')
-  except OSError:self.dylib=ct.CDLL('/opt/homebrew/lib/libzstd.dylib')
+  except OSError:
+   prefix='/usr/local' if os.uname().machine=='x86_64' else '/opt/homebrew'
+   self.dylib=ct.CDLL(prefix+'/lib/libzstd.dylib')
   for fn in ['ZSTD_compressBound','ZSTD_decompress','ZSTD_compress']:
    getattr(self.dylib,fn).restype=ct.c_size_t
  def expand(self,b,n):

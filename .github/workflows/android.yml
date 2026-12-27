@@ -31,8 +31,19 @@ jobs:
       VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 6
         with:
           persist-credentials: false
+          # Cone mode also includes the Godot and preset files at the root.
+          sparse-checkout: |
+            landscape
+            licenses
+            race
+            runtime
+            ui
+            vehicles
+            production/tools
+            production/macos
       - name: Set package version in the ephemeral checkout
         run: python3 -B production/macos/portable.py stamp "$VERSION"
       - name: Install Godot 4.7.2 Linux headless editor and Android templates

@@ -21,6 +21,6 @@ test ! -f "$templates/macos.zip"
 mv macos.zip "$templates/macos.zip"
 echo "GODOT=$root/Godot.app/Contents/MacOS/Godot" >> "$GITHUB_ENV"
 "$root/Godot.app/Contents/MacOS/Godot" --version
-if ! test -f /opt/homebrew/lib/libzstd.dylib; then
+if ! test -f "$(brew --prefix)/lib/libzstd.dylib"; then
   HOMEBREW_NO_AUTO_UPDATE=1 brew install zstd
 fi

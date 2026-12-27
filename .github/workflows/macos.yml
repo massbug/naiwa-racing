@@ -102,7 +102,8 @@ jobs:
     needs: prepare
     if: inputs.mode != 'verify'
     name: Godot 4.7.2 · test and export
-    runs-on: macos-15
+    # Godot exports a universal binary and the M3 cache is precompiled.
+    runs-on: macos-26-intel
     timeout-minutes: 90
     outputs:
       build_attempt: ${{ steps.seal.outputs.attempt }}
@@ -155,7 +156,7 @@ jobs:
       fail-fast: false
       matrix:
         product: [m3, universal]
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 90
     env:
       PRODUCT: ${{ matrix.product }}
