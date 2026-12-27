@@ -29,6 +29,23 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+# Spotlight and other system services can briefly hold a new volume open.
+# Only retry EBUSY on this job's private mount, never hide other errors.
+detach_layout() {
+  local pause result
+  for pause in 0 2 4 8; do
+    sleep "$pause"
+    if hdiutil detach "$RW_MOUNT"; then
+      return 0
+    else
+      result=$?
+    fi
+    [[ "$result" == 16 ]] || return "$result"
+    echo "Layout disk is still busy (exit 16)." >&2
+  done
+  hdiutil detach "$RW_MOUNT" -force
+}
+
 echo '==> Staging DMG contents'
 mkdir -p "$STAGING/.background"
 # Preserve the app's code signature, symlinks, and extended attributes.
@@ -41,18 +58,21 @@ cp "$TOOLS_DIR/installer.png" "$STAGING/.background/background.png"
 cp "$APP_INPUT/Contents/Resources/icon.icns" "$STAGING/.VolumeIcon.icns"
 chmod -R -P a+rX "$STAGING"
 
-echo '==> Writing Finder layout on the read-write DMG'
+echo '==> Creating read-write DMG'
 hdiutil create -volname '奶家国度' -srcfolder "$STAGING" \
   -format UDRW -fs HFS+ -ov "$RW_DMG" >/dev/null
 mkdir "$RW_MOUNT"
-hdiutil attach "$RW_DMG" -readwrite -noverify -nobrowse -noautoopen -mountpoint "$RW_MOUNT" -quiet
+echo '==> Mounting read-write DMG'
+hdiutil attach "$RW_DMG" -readwrite -noverify -nobrowse -noautoopen -mountpoint "$RW_MOUNT"
+echo '==> Writing Finder layout'
 chflags hidden "$RW_MOUNT/.background" "$RW_MOUNT/.VolumeIcon.icns"
 if command -v SetFile >/dev/null 2>&1; then
   SetFile -a V "$RW_MOUNT/.background" "$RW_MOUNT/.VolumeIcon.icns"
   SetFile -a C "$RW_MOUNT"
 fi
 python3 "$TOOLS_DIR/dmg_layout.py" "$RW_MOUNT"
-hdiutil detach "$RW_MOUNT" -quiet
+echo '==> Detaching read-write DMG'
+detach_layout
 if [[ -d "$RW_MOUNT" ]]; then
   rmdir "$RW_MOUNT"
 fi

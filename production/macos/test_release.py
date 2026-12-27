@@ -116,6 +116,31 @@ class ReleaseTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 r.parse_version(value)
 
+    def test_repair_uses_original_tag_and_checks_both_runs(self):
+        self.tag = self.env["GITHUB_SHA"]
+        common = dict(head_branch="main", path=".github/workflows/macos.yml")
+        repair = dict(common, head_sha="2" * 40, display_title="奶家国度 · repair · 2.1.0",
+                      conclusion="success")
+        original = dict(common, head_sha=self.tag, display_title="奶家国度 · release · 2.1.0",
+                        conclusion="cancelled")
+        export = dict(name="Godot 4.7.2 · test and export", conclusion="success")
+        replies = {"actions/runs/42": repair, "actions/runs/11": original,
+                   "actions/runs/11/jobs?per_page=100": {"jobs": [export]}}
+        body = f"[签名]({r.permalink(42)}) [原始构建]({r.permalink(11)})"
+        with patch.object(r, "api", replies.__getitem__):
+            run, _, commit, expected = r.signing_source("2.1.0", body)
+            self.assertEqual((run, commit), ("42", self.tag))
+            self.assertEqual(expected, dict(source_workflow="11", signing_sha=repair["head_sha"]))
+            with self.assertRaisesRegex(ValueError, "source|export"):
+                r.signing_source("2.1.0", body.split(" ")[0])
+            for item, key, bad in [(repair, "conclusion", "failure"), (original, "head_branch", "dev"),
+                                   (original, "head_sha", "3" * 40), (export, "conclusion", "failure")]:
+                with patch.dict(item, {key: bad}), self.assertRaises(ValueError):
+                    r.signing_source("2.1.0", body)
+            with patch.dict(original, conclusion="success"):
+                result = r.signing_source("2.1.0", f"[构建]({r.permalink(11)})")
+                self.assertEqual(result, ("11", original, self.tag, None))
+
     def test_payload_and_stamp(self):
         apk = self.root / "unsigned.apk"
         with zipfile.ZipFile(apk, "w") as z:

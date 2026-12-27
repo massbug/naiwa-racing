@@ -249,18 +249,37 @@ def publish(env):
         print(f"[{tag}]({live['html_url']}) · `{commit}`\n\n```\n{sums(hashes)}```", file=out)
 
 
-def audit(version):
-    """Read-only verification, including the original artifacts while retained."""
-    live = api("releases/tags/v" + version)
-    require(not live["draft"] and not live["prerelease"], "Not a public release")
-    match = re.search(re.escape(permalink("")) + r"(\d+)\)", live["body"])
-    require(match, "Release does not link its signing run")
-    run = match[1]
+def signing_source(version, body):
+    """A packaging repair signs a previous export. Its commit owns the tag."""
+    runs = re.findall(re.escape(permalink("")) + r"(\d+)\)", body)
+    require(runs, "Release does not link its signing run")
+    run = runs[0]
     meta = api("actions/runs/" + run)
     commit = meta["head_sha"]
     require(meta["conclusion"] == "success" and meta["path"] == ".github/workflows/macos.yml"
             and meta["head_branch"] == "main", "Not a successful macOS signing run")
+    expected = None
+    if " · repair · " in meta["display_title"]:
+        require(meta["display_title"].endswith(" · repair · " + version)
+                and len(runs) == 2 and runs[1] != run, "Missing or ambiguous original export")
+        source = api("actions/runs/" + runs[1])
+        require(source["path"] == meta["path"] and source["head_branch"] == "main"
+                and source["display_title"].endswith(" · release · " + version),
+                "Wrong original workflow or version")
+        jobs = api("actions/runs/" + runs[1] + "/jobs?per_page=100")["jobs"]
+        require(any(job["name"].endswith(" · test and export") and job["conclusion"] == "success"
+                    for job in jobs), "Original export did not succeed")
+        expected = {"source_workflow": runs[1], "signing_sha": commit}
+        commit = source["head_sha"]
     check_tag(version, commit, True)
+    return run, meta, commit, expected
+
+
+def audit(version):
+    """Read-only verification, including the original artifacts while retained."""
+    live = api("releases/tags/v" + version)
+    require(not live["draft"] and not live["prerelease"], "Not a public release")
+    run, meta, commit, expected = signing_source(version, live["body"])
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         # Verify public downloads independently of GitHub's own metadata.
@@ -285,7 +304,7 @@ def audit(version):
             for product in PRODUCTS:
                 gh("run", "download", run, "--repo", REPO, "--dir", str(root / product),
                    "--name", f"NaiwaRacing-macOS-{product}-{max(pairs)}")
-            _, original = verify_pair(root, version, commit, run)
+            _, original = verify_pair(root, version, commit, run, expected)
             require(all(hashes[n] == original[n] for n in filenames()), "Public DMGs differ from the signing job")
             print("Both Apple receipts and both original signing artifacts match the release.")
         else:

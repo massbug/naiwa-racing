@@ -2,21 +2,22 @@
 
 ## macOS 安装包
 
-已发布的旧名版本 v2.0.0 可从 [Releases](https://github.com/massbug/naiwa-racing/releases/tag/v2.0.0) 下载。安装盘是构建任务生成并通过 Apple 公证的原件。
+最新正式版可从 [Releases](https://github.com/massbug/naiwa-racing/releases/latest) 下载。安装盘是构建任务生成并通过 Apple 公证的原件。
 
 ## 发布新版本
 
-在 [跨平台发布工作流](https://github.com/massbug/naiwa-racing/actions/workflows/macos.yml) 选择 **Run workflow**，分支选择 `main`，填写版本号，例如 `2.1.0`。三种模式分开运行。
+在 [跨平台发布工作流](https://github.com/massbug/naiwa-racing/actions/workflows/macos.yml) 选择 **Run workflow**，分支选择 `main`，填写版本号，例如 `2.1.0`。可选择以下四种模式。
 
 | 模式 | 结果 |
 | --- | --- |
 | `release` | 并行构建三端，校验 Android 本机签名和 Apple 公证后发布四份安装包及校验清单 |
 | `build` | 仅运行 macOS 测试和导出，保存临时签名的 ZIP |
 | `verify` | 只读复核指定正式版的标签、公开下载和校验值。在签名构件保留期间还会对比两份 Actions 原件及公证回执 |
+| `repair` | 用已核准的同一组导出文件重新制作安装盘并签名公证，仅生成构件，保留原草稿 |
 
 也可在当前 `main` 顶端新建并推送形如 `v2.1.0` 的标签。[标签工作流](../../.github/workflows/macos-tag.yml) 验证目标后，在 `main` 上触发同一套发布流程。发布前会再次核对标签指向。两种方式任选其一。普通分支推送和拉取请求不会发布。工作流使用 GitHub 内置令牌创建标签时不会递归触发推送任务，详见 [GitHub 触发规则](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)。
 
-正式版需要递增的三段式版本号。导出时将版本同时写入两份应用的 `CFBundleShortVersionString` 和 `CFBundleVersion`。首版 v2.0.0 由 [原始工作流](https://github.com/massbug/naiwa-racing/actions/runs/49108488015) 生成，短版本号为 2.0，构建版本为 2.0.0，安装盘在验收后上传到 Release。后续正式版由独立的 `publish` 任务完成上传。
+正式版需要递增的三段式版本号。导出时将版本同时写入两份应用的 `CFBundleShortVersionString` 和 `CFBundleVersion`。首版 v2.0.0 由 [原始工作流](https://github.com/massbug/naiwa-racing/actions/runs/49108488015) 生成，短版本号为 2.0，构建版本为 2.0.0，安装盘在验收后上传到 Release。常规正式版由独立的 `publish` 任务完成上传。
 
 ### Android 签名与发布
 
@@ -31,6 +32,12 @@ gh release upload "v$VERSION" -R massbug/naiwa-racing NaiwaRacing-Android-arm64-
 ```
 
 `publish` 核对 Android 正式证书和签名前后每项文件内容、Windows 构建摘要、两个 Mac 包的来源、版本、公证记录和证书。五个附件在 GitHub 上的摘要全部匹配后才发布为 Latest。若签名未及时完成，可在上传后重跑同一次运行的失败任务。已有正式版和其他运行的草稿不会被覆盖。
+
+### 恢复中断的签名
+
+如果仅有一端临时失败，优先在原运行中重试失败任务。若需要更新打包脚本，先核对原运行的分支、版本和成功的导出步骤。将原提交、运行编号、导出尝试编号、两份 ZIP 和游戏内容的 SHA-256 写入 [approved-export.json](approved-export.json)。在原始导出构件过期前，从 `main` 运行 `repair`。两份安装包都需要重新通过 Apple 公证、票据和挂载检查。回执分别记录原始构建和签名脚本的提交。
+
+恢复时仅使用原运行的草稿，并逐一核对两份回执、Windows 摘要、Android 签名与原始内容。重新生成四个文件的校验清单，核对 GitHub 上的所有附件后再公开。版本标签指向原始游戏提交。发布说明按顺序链接签名运行和原始构建，以便 `verify` 核对两次运行。
 
 ### 构建用时
 
@@ -66,7 +73,7 @@ xcrun stapler validate ./*.dmg
 spctl --assess --type open --context context:primary-signature --verbose=4 ./*.dmg
 ```
 
-需要独立分发应用时，可以在工程根目录运行以下命令。第一项参数是解压的构件目录，第二项是空的输出目录。`SOURCE_SHA` 为签名运行对应的完整提交号，应从运行页面独立核对。也可用 `--team` 和 `--fingerprint` 指定预期的团队和签名证书指纹。工具会只读挂载安装盘，比对安装内容、开发者身份、两个架构的时间戳和游戏资源摘要。复制后还会给单独的应用附加公证票据并再次调用 Gatekeeper。
+需要独立分发应用时，可以在工程根目录运行以下命令。第一项参数是解压的构件目录，第二项是空的输出目录。`SOURCE_SHA` 为游戏导出对应的完整提交号，应从运行页面独立核对。也可用 `--team` 和 `--fingerprint` 指定预期的团队和签名证书指纹。工具会只读挂载安装盘，比对安装内容、开发者身份、两个架构的时间戳和游戏资源摘要。复制后还会给单独的应用附加公证票据并再次调用 Gatekeeper。
 
 ```sh
 python3 -B production/macos/inspect_dmg.py "$ARTIFACT" "$DESTINATION" --commit "$SOURCE_SHA"
@@ -76,9 +83,9 @@ python3 -B production/macos/inspect_dmg.py "$ARTIFACT" "$DESTINATION" --commit "
 
 本地需要 Godot 4.7.2 官方标准版、匹配的 macOS 模板、Python 3 和 libzstd。从工程根目录运行 `production/macos/build "$PWD/dist/export"`，选一个尚未使用的输出目录。命令会导入项目、执行比赛和声音回归测试、导出通用应用，再由同一导出生成 M3 版。最后逐一核验游戏文件，比较 SHA-256，生成两份临时签名 ZIP 和 `build.json`。只做通用开发包可以使用 `production/tools/mac_build`。
 
-[工作流](../../.github/workflows/macos.yml) 将构建和签名分配到不同的临时 Mac。前者固定编辑器与模板的下载摘要，不接触签名凭据。每个签名任务只接收同一次构建的一个 ZIP，以构建任务的输出为准验证 ZIP 和包内文件。它校验包布局和原有临时签名，不执行压缩包里的程序。
+[工作流](../../.github/workflows/macos.yml) 将构建和签名分配到不同的临时 Mac。前者固定编辑器与模板的下载摘要，不接触签名凭据。每个签名任务只接收一个 ZIP，按本次构建输出或已核准的原始摘要验证 ZIP 和包内文件。它校验包布局和原有临时签名，不执行压缩包里的程序。
 
-签名任务使用 `macos-signing` 环境，部署来源限制为 `main` 分支。Apple 凭据只传递给签名步骤。临时钥匙串中导入已锁定指纹的 Apple Developer ID G2 中间证书和团队证书。应用启用强化运行时和可信时间戳，使用单个原生可执行文件，不申请额外权限。签名后的安装盘提交 Apple 公证，只有状态为 `Accepted` 且票据、挂载检查和 Gatekeeper 验收全部通过才会上传正式构件。
+签名任务使用 `macos-signing` 环境，部署来源限制为 `main` 分支。Apple 凭据只传递给签名步骤。临时钥匙串中导入已锁定指纹的 Apple Developer ID G2 中间证书和团队证书。应用启用强化运行时和可信时间戳，使用单个原生可执行文件，不申请额外权限。安装盘使用指向 `/Applications` 的标准链接，避免在无界面机器上调用 Swift 获取图标。签名后的安装盘提交 Apple 公证，只有状态为 `Accepted` 且票据、挂载检查和 Gatekeeper 验收全部通过才会上传正式构件。
 
 | 配置 | 名称 |
 | --- | --- |
