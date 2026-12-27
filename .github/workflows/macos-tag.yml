@@ -25,6 +25,14 @@ jobs:
           [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || {
             echo "::error::Expected a version tag such as v2.0.1"; exit 1;
           }
+          # Publishing a recovered draft can create its source tag after main
+          # has advanced. A live release must never start a second build.
+          published=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate \
+            --jq '.[] | select(.draft == false) | .tag_name')
+          if grep -Fxq "$GITHUB_REF_NAME" <<<"$published"; then
+            echo "$GITHUB_REF_NAME is already published. Skipping duplicate dispatch."
+            exit 0
+          fi
           head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
           tag=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
           [[ "$head" == "$tag" && "$tag" == "$GITHUB_SHA" ]] || {
