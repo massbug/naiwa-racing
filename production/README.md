@@ -23,6 +23,22 @@ production/tools/android_build --release dist/NaiwaRacing-Android-arm64-mobile.a
 
 默认限制地形和植被贴图最长边为 1024 像素，天空、远山、标志和部分地表遮罩为 2048 像素。角色、车辆和界面沿用原资源。重新启用旧地形贴图时请核对 [android_stage.py](tools/android_stage.py) 中的排除清单。需要对比原始画质时，在输出路径前加 `--full`。
 
+### Android 启动着色器
+
+本地 `production/tools/android_build --release` 和 [Android 构建工作流](../.github/workflows/android.yml) 都先导出未签名的 arm64 APK，再用 [bake.py](android/bake.py) 加入 Godot 4.7.2 Forward Mobile 的 Vulkan 缓存。Godot 内置的 `shader_baker/enabled` 保持关闭，纯无头导出时没有 RenderingDevice。脚本同时更新 APK 和 `assets/assets.sparsepck` 索引，逐项比对原始内容。CI 计算包含预编译库的签名校验摘要，本地打包在注入后使用 Android SDK Build Tools 执行 zipalign、签名及验证。可通过 `ANDROID_HOME` 指定 SDK。调试包和编辑器直接导出不走这一步。
+
+首次构建从 [移动端预编译库](android/godot-4.7.2-mobile.zip.xz) 恢复 129 份记录，含 33 份公共记录与 FP16、FP32 各 48 份场景记录。后续构建优先复用 `.godot/naiwa-shaders/vulkan`，可用 `NAIWA_SHADER_CACHE` 指定缓存根目录。CI 独立缓存这份已解压的库，键包含库和装配脚本的摘要。命中时仍校验模板、库及着色器容器，数据损坏时从固定库恢复。两个路径都无需渲染。版本号、签名和玩家存档不进入着色器缓存。构建日志的 `prepare_ms` 是校验模板与准备着色器的时间，`total_ms` 还包括注入与验包。
+
+Godot 按设备能力及着色器源码哈希选择记录。未覆盖的材质和后续新增的着色器仍由设备编译。更换引擎或启动场景时，重新检查首帧前的缓存缺失情况。更新预编译库时，以未注入缓存的正式导出包在两个独立、干净的 Android 测试环境中启动，保持默认画质。分别收集 FP16 和 FP32 设备首个 3D 帧时 `files/shader_cache` 下的记录，不要收集 `files/vulkan` 中设备专属的管线缓存。不要清除玩家设备数据。
+
+```sh
+python3 -B production/android/bake.py "$WORK/mobile.zip.xz" --freeze \
+  "$WORK/fp16/shader_cache" "$WORK/fp32/shader_cache"
+python3 -B -m unittest discover -s production/android -v
+```
+
+替换库时同步更新 `PROFILE_HASH`、`PREPARED_HASH` 和覆盖测试。更换导出模板时重新核对 `ENGINE_HASH`、着色器分组和文件格式。复测时在同一设备上交替全新安装相同签名的基础包与预编译包，比较 `Naiwa startup` 中的 `total` 和首帧前新建的 `*.vulkan.cache` 数量。Android Activity 启动时间不代表游戏首帧。
+
 ### 手机触控
 
 在头像上左右滑动或点按选车。左下摇杆轻推微调，推到边缘打满方向，松手回正。按住摇杆左上方的后视镜可回望。默认自动油门，高速转向时按住刹车可漂移，刹车键外圈显示蓄力进度。闪电键显示氮气余量，橙色技能键在冷却时显示剩余秒数。奶鼠和奶蛙另有副技能。
