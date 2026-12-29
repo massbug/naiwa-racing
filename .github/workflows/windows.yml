@@ -20,6 +20,10 @@ on:
         description: 'Compare the base export and final ZIP on six fresh Windows hosts'
         type: boolean
         default: false
+      check_startup:
+        description: 'Verify the final ZIP on one fresh Windows host after packaging'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -96,18 +100,44 @@ jobs:
         with:
           name: windows-base-untuned
           path: ${{ runner.temp }}/build/NaiwaRacing-Windows/
-      - name: Collect DXIL on a private desktop and check a second fresh profile
+      - name: Identify renderer, template and exported shader inputs
+        id: inputs
         shell: pwsh
         run: |
           $py = (Get-Item "$env:RUNNER_TOOL_CACHE/Python/3.14.*/x64/python.exe" | Select-Object -First 1).FullName
           if (!$py) { throw "Python 3.14 is required for Zstandard verification." }
           & $py -B -m unittest discover -s production/windows -v
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          & $py -B -u -X utf8 production/windows/bake.py "$env:RUNNER_TEMP/build/NaiwaRacing-Windows/NaiwaRacing.exe" --report startup.json
+          $exe = "$env:RUNNER_TEMP/build/NaiwaRacing-Windows/NaiwaRacing.exe"
+          $key = & $py -B -X utf8 production/windows/bake.py $exe --cache-key
+          if ($LASTEXITCODE -or $key -notmatch '^[0-9a-f]{64}$') { throw "Invalid DXIL input key" }
+          "key=$key" >> $env:GITHUB_OUTPUT
+          "PYTHON_EXE=$py" >> $env:GITHUB_ENV
+          "GAME_EXE=$exe" >> $env:GITHUB_ENV
+          "NAIWA_SHADER_CACHE=$env:RUNNER_TEMP/naiwa-shaders" >> $env:GITHUB_ENV
+      # Only match the complete fingerprint. A new suffix permits replacement
+      # of a corrupt entry without ever falling back to different inputs.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/naiwa-shaders/dxil/${{ steps.inputs.outputs.key }}/capture.zip
+          key: dxil-${{ steps.inputs.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: dxil-${{ steps.inputs.outputs.key }}-
+      - name: Validate and reuse DXIL, or collect on a private desktop
+        id: bake
+        shell: pwsh
+        run: |
+          & $env:PYTHON_EXE -B -u -X utf8 production/windows/bake.py $env:GAME_EXE --report startup.json
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          "### D3D12 startup on the build host" >> $env:GITHUB_STEP_SUMMARY
-          "Separate game profiles, shared OS driver cache. Software adapters do not represent player hardware." >> $env:GITHUB_STEP_SUMMARY
+          $r = Get-Content -Raw startup.json | ConvertFrom-Json
+          "cache=$($r.cache)" >> $env:GITHUB_OUTPUT
+          "### DXIL cache $($r.cache) · $($r.elapsed_s) s · $($r.launches) game launches" >> $env:GITHUB_STEP_SUMMARY
+          "On a hit, prior_base is historical data used only as a comparison reference." >> $env:GITHUB_STEP_SUMMARY
           Get-Content startup.json | ForEach-Object { "    $_" } >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.bake.outputs.cache == 'miss'
+        with:
+          path: ${{ runner.temp }}/naiwa-shaders/dxil/${{ steps.inputs.outputs.key }}/capture.zip
+          key: dxil-${{ steps.inputs.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-startup
@@ -139,15 +169,15 @@ jobs:
 
   cold-start:
     name: Cold start · ${{ matrix.kind }} · ${{ matrix.sample }}
-    if: ${{ inputs.benchmark }}
+    if: ${{ inputs.benchmark || inputs.check_startup }}
     needs: build
     runs-on: windows-2025
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        kind: [base, baked]
-        sample: [1, 2, 3]
+        kind: ${{ fromJSON(inputs.benchmark && '["base","baked"]' || '["baked"]') }}
+        sample: ${{ fromJSON(inputs.benchmark && '[1,2,3]' || '[1]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -191,6 +221,7 @@ jobs:
 
   compare:
     name: Compare first launches
+    if: ${{ inputs.benchmark }}
     needs: cold-start
     runs-on: ubuntu-24.04
     timeout-minutes: 5

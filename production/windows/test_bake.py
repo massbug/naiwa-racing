@@ -102,6 +102,44 @@ class BakingTests(unittest.TestCase):
                 bake.bake(self.exe)
         self.assertEqual(self.pack.read_bytes(), self.original)
 
+    def test_warm_build_is_identical_without_rendering(self):
+        cache = self.exe.parent / "cache"
+        with patch.object(bake.offscreen, "run", self.render):
+            cold = bake.bake(self.exe, cache)
+        self.pack.write_bytes(self.original)
+        with patch.object(bake.offscreen, "run", side_effect=AssertionError("unexpected launch")):
+            warm = bake.bake(self.exe, cache)
+        self.assertEqual((cold["cache"], cold["launches"]), ("miss", 2))
+        self.assertEqual((warm["cache"], warm["launches"]), ("hit", 0))
+        for field in ("key", "pack_sha256", "shader_sha256"):
+            self.assertEqual(cold[field], warm[field])
+        self.assertNotIn("baked", warm)
+        self.assertEqual(warm["prior_base"], cold["base"])
+
+    def test_corruption_and_template_change_rebake(self):
+        cache = self.exe.parent / "cache"
+        with patch.object(bake.offscreen, "run", self.render):
+            cold = bake.bake(self.exe, cache)
+            self.pack.write_bytes(self.original)
+            (cache / cold["key"] / "capture.zip").write_bytes(b"truncated")
+            repaired = bake.bake(self.exe, cache)
+            self.assertEqual(repaired["cache"], "miss")
+            self.assertEqual(cold["pack_sha256"], repaired["pack_sha256"])
+            self.pack.write_bytes(self.original)
+            self.exe.write_bytes(b"changed template")
+            changed = bake.bake(self.exe, cache)
+            self.assertNotEqual(cold["key"], changed["key"])
+            self.assertEqual(changed["cache"], "miss")
+
+    def test_no_cache_published_after_failed_render(self):
+        cache = self.exe.parent / "cache"
+        with patch.object(bake.offscreen, "run", self.render), \
+                patch.object(bake, "verify_hits", side_effect=ValueError("failed verification")):
+            with self.assertRaisesRegex(ValueError, "failed verification"):
+                bake.bake(self.exe, cache)
+        self.assertFalse(cache.exists())
+        self.assertEqual(self.pack.read_bytes(), self.original)
+
     def test_dummy_renderer_stops_before_packaging(self):
         def dummy(args, env, timeout):
             started = self.render(args, env, timeout)

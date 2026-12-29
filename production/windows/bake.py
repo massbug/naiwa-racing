@@ -4,6 +4,7 @@ Only DXIL shader containers go in the PCK. D3D12 driver pipeline caches
 are specific to the runner's GPU and must never be distributed.
 """
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,8 @@ import shutil
 import struct
 import sys
 import tempfile
+import time
+import zipfile
 import zlib
 
 import offscreen
@@ -22,6 +25,40 @@ from metal_catalog import DIRECTORY, assemble, at, catalog, ensure, load, pad, v
 NAME = re.compile(r"[a-zA-Z0-9_]+/[0-9a-f]{64}/[0-9a-f]{40}\.d3d12\.cache")
 SCENE = "SceneForwardClusteredShaderRD"
 CACHE = Path("Godot/app_userdata/奶蛙飞车/shader_cache")
+DEFAULT_CACHE = Path(__file__).resolve().parents[2] / ".godot/naiwa-shaders"
+
+
+def digest(path):
+    result = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            result.update(chunk)
+    return result.hexdigest()
+
+
+def cache_key(exe):
+    # The exported PCK already contains the configured project, all imported
+    # materials, includes, scene data and compiled scripts. Never key only on
+    # *.gdshader: this game also creates shaders and materials from GDScript.
+    key = hashlib.sha256(b"naiwa-dxil-v1/forward_plus/x86_64")
+    runtime = [exe, *exe.parent.glob("*.dll"), *(exe.parent / "x86_64").glob("*.dll")]
+    for path in sorted(runtime):
+        key.update(path.relative_to(exe.parent).as_posix().encode() + b"\0")
+        key.update(bytes.fromhex(digest(path)))
+    for code in (Path(__file__), Path(offscreen.__file__), Path(sys.modules["metal_catalog"].__file__)):
+        key.update(bytes.fromhex(digest(code)))
+    files, _, _ = catalog(exe.with_suffix(".pck"))
+    for name, (_, length, checksum) in sorted(files.items()):
+        ensure(not name.startswith(DIRECTORY), "Expected a fresh, unbaked export")
+        if name.endswith((".oggvorbisstr", ".sample", ".wav.import", ".ogg.import")):
+            continue
+        # Audited pure score/input and canvas text/layout scripts. If adding
+        # materials or changing render paths in one, remove it from this list.
+        if name in {"runtime/records.gdc", "race/handling.gdc", "ui/dashboard.gdc",
+                    "ui/paddock.gdc", "ui/pit_stop.gdc", "ui/sound_bank.gdc"}:
+            continue
+        key.update(name.encode() + b"\0" + struct.pack("<Q", length) + checksum)
+    return key.hexdigest()
 
 
 def check_container(blob, required):
@@ -131,18 +168,73 @@ def verify_hits(before, after):
            f"Fresh profile did not load baked Forward+ shaders: {after}")
 
 
-def bake(exe):
+def restore(path, key):
+    # Only accept a complete capture that passed a real second-profile probe.
+    # No executable, PCK, driver pipeline data or user profile is restored.
+    if not path.is_file():
+        return None
+    try:
+        with zipfile.ZipFile(path) as archive:
+            items = archive.infolist()
+            ensure(1 < len(items) <= 4096 and len({i.filename for i in items}) == len(items))
+            ensure(all(i.compress_type == zipfile.ZIP_STORED for i in items)
+                   and sum(i.file_size for i in items) < 512 * 1024 * 1024)
+            ensure(archive.getinfo("capture.json").file_size <= 65536)
+            capture = json.loads(archive.read("capture.json"))
+            ensure(capture["key"] == key)
+            groups = {}
+            for item in items:
+                if item.filename == "capture.json":
+                    continue
+                ensure(NAME.fullmatch(item.filename) and 0 < item.file_size <= 128 * 1024 * 1024)
+                groups[DIRECTORY + item.filename] = archive.read(item)
+            ensure(capture["shader_sha256"] == shader_digest(groups))
+            ensure(capture["groups"] == len(groups) and capture["variants"] == inspect(groups))
+            verify_hits(capture["base"], capture["baked"])
+            return groups, capture
+    except (OSError, ValueError, TypeError, KeyError, IndexError, struct.error,
+            zipfile.BadZipFile, RuntimeError, EOFError) as error:
+        print(f"Rejected DXIL cache, collecting again: {error}", file=sys.stderr)
+        return None
+
+
+def shader_digest(groups):
+    h = hashlib.sha256()
+    for name, blob in sorted(groups.items()):
+        h.update(name.encode() + b"\0" + hashlib.sha256(blob).digest())
+    return h.hexdigest()
+
+
+def store_capture(path, groups, report):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+        target = Path(tmp) / "capture.zip"
+        with zipfile.ZipFile(target, "w") as archive:
+            archive.writestr("capture.json", json.dumps(report))
+            for name, blob in sorted(groups.items()):
+                archive.writestr(name[len(DIRECTORY):], blob)
+        os.replace(target, path)
+
+
+def bake(exe, cache_dir=None):
+    start = time.monotonic()
     pack = exe.with_suffix(".pck")
-    files, _, _ = catalog(pack)
-    ensure(not any(n.startswith(DIRECTORY) for n in files), "Expected a fresh, unbaked export")
+    key = cache_key(exe)
+    path = cache_dir / key / "capture.zip" if cache_dir else None
+    cached = restore(path, key) if path else None
+    print(f"DXIL cache {'HIT' if cached else 'MISS'} {key}", flush=True)
     with tempfile.TemporaryDirectory(dir=exe.parent, prefix="dxil-") as tmp:
         work = Path(tmp)
-        before = probe(exe, work / "base")
-        print(json.dumps(before), flush=True)
-        root = work / "base" / CACHE
-        groups = {DIRECTORY + path.relative_to(root).as_posix(): path.read_bytes()
-                  for path in root.glob("*/*/*.d3d12.cache")}
-        count = inspect(groups)
+        if cached:
+            groups, capture = cached
+            count = capture["variants"]
+        else:
+            before = probe(exe, work / "base")
+            print(json.dumps(before), flush=True)
+            root = work / "base" / CACHE
+            groups = {DIRECTORY + path.relative_to(root).as_posix(): path.read_bytes()
+                      for path in root.glob("*/*/*.d3d12.cache")}
+            count = inspect(groups)
         candidate = work / pack.name
         shutil.copyfile(pack, candidate)
         assemble(candidate, groups, False, validate_variant=valid)
@@ -150,24 +242,38 @@ def bake(exe):
         with candidate.open("rb") as f:
             ensure(all(load(f, entries[k]) == value for k, value in groups.items()),
                    "Packed shader data differs from the measured profile")
-        # Official release templates reject --main-pack. Put the exact same
-        # executable and optional runtime DLLs next to the candidate instead.
-        shutil.copyfile(exe, work / exe.name)
-        for dll in exe.parent.glob("*.dll"):
-            shutil.copyfile(dll, work / dll.name)
-        if (exe.parent / "x86_64").is_dir():
-            shutil.copytree(exe.parent / "x86_64", work / "x86_64")
-        after = probe(work / exe.name, work / "baked")
-        verify_hits(before, after)
-        report = dict(base=before, baked=after, groups=len(groups), variants=count,
+        report = dict(key=key, groups=len(groups), variants=count, shader_sha256=shader_digest(groups),
                       extra_bytes=candidate.stat().st_size - pack.stat().st_size)
+        if cached:
+            # Never label the previous capture's timings as a new measurement.
+            report.update(cache="hit", launches=0, prior_base=capture["base"])
+        else:
+            # The release template rejects --main-pack. Run an identical EXE
+            # next to the candidate with all its optional D3D12 runtime DLLs.
+            shutil.copyfile(exe, work / exe.name)
+            for dll in exe.parent.glob("*.dll"):
+                shutil.copyfile(dll, work / dll.name)
+            if (exe.parent / "x86_64").is_dir():
+                shutil.copytree(exe.parent / "x86_64", work / "x86_64")
+            after = probe(work / exe.name, work / "baked")
+            verify_hits(before, after)
+            report.update(cache="miss", launches=2, base=before, baked=after)
+            if path:
+                try:
+                    store_capture(path, groups, report)
+                except OSError as error:
+                    print(f"Could not persist DXIL cache: {error}", file=sys.stderr)
         os.replace(candidate, pack)
+        report.update(pack_sha256=digest(pack), elapsed_s=round(time.monotonic() - start, 3))
         return report
 
 
 def measure(exe, kind, reference):
     """Launch one downloaded artifact once, on a new runner, without repacking."""
-    baseline = json.loads(reference.read_text(encoding="utf-8"))["base"]
+    reference = json.loads(reference.read_text(encoding="utf-8"))
+    baseline = reference.get("base") or reference["prior_base"]
+    if kind == "baked":
+        ensure(digest(exe.with_suffix(".pck")) == reference["pack_sha256"], "Wrong test PCK")
     with tempfile.TemporaryDirectory(prefix="cold-") as tmp:
         data = probe(exe, Path(tmp) / kind)
     if kind == "baked":
@@ -181,13 +287,19 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("exe", type=Path)
     parser.add_argument("--report", type=Path)
+    parser.add_argument("--cache-key", action="store_true", help="Print the exact shader input key and exit")
+    parser.add_argument("--cache-dir", type=Path,
+                        default=Path(os.environ.get("NAIWA_SHADER_CACHE", DEFAULT_CACHE)) / "dxil")
     parser.add_argument("--measure", choices=("base", "baked"), help="Measure only, without modifying the PCK")
     parser.add_argument("--reference", type=Path, help="Bake report for the same build")
     args = parser.parse_args()
     if bool(args.measure) != bool(args.reference):
         parser.error("--measure and --reference must be used together")
     exe = args.exe.resolve(strict=True)
-    report = measure(exe, args.measure, args.reference) if args.measure else bake(exe)
+    if args.cache_key:
+        print(cache_key(exe))
+        sys.exit(0)
+    report = measure(exe, args.measure, args.reference) if args.measure else bake(exe, args.cache_dir)
     result = json.dumps(report, indent=2)
     if args.report:
         args.report.write_text(result + "\n", encoding="utf-8")
