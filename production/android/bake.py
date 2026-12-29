@@ -24,10 +24,13 @@ sys.path.insert(0, str(HERE.parent / "tools"))
 from metal_catalog import at, ensure, pad, variants
 
 PROFILE = HERE / "godot-4.7.2-mobile.zip.xz"
-PROFILE_HASH = "6523703cd53e643a65a494dbe9ded6a4906a6dd329043c2257fe6d02c6685112"
-PREPARED_HASH = "c9bafea2ea30d3677b4ded32cc7b312fdb98b5eb13fb17356c8a50fdec7ec66d"
+PROFILE_HASH = "9e9ef160a4f489163453b4f7a2070b11ed792d7cf31119a38c33a0209cc10b31"
+PREPARED_HASH = "aacf173f533f298dc0dabc68e483b074137abb27bd88d7c9868b58fe231b2801"
 ENGINE_HASH = "6b1cbfa830c7f6addec89bb5a4a444be53b3527472668fede03ca8637e040198"
 SCENE = "SceneForwardMobileShaderRD"
+# Older captures stopped before Stage.prime reached the finish banner.
+# Keep landscape/timing.gdshader in both groups even if other shaders change.
+FINISH = "61970b5855ca070ada60ef91ac1a944012974954.vulkan.cache"
 GROUPS = {
     "fp16": "d62fbfd5b17269ffddb9a426006ac3f57e497a0754625bd6193e29bf42f3f7a4",
     "fp32": "0b29cc6ea6cfaa58f144aec3d20d7c3fa5b696129d5226c504f79c81095f6462",
@@ -78,8 +81,9 @@ def inspect(records):
                 active += 1
         ensure(active, f"Empty shader group: {key}")
         total += active
-    ensure(len(scenes["fp16"]) >= 48 and scenes["fp16"] == scenes["fp32"],
+    ensure(len(scenes["fp16"]) >= 49 and scenes["fp16"] == scenes["fp32"],
            "Expected matching FP16 and FP32 mobile scene coverage")
+    ensure(FINISH in scenes["fp16"], "Missing finish banner shader from the Android profile")
     return {"records": len(records), "variants": total,
             "scenes": {name: len(keys) for name, keys in scenes.items()}}
 

@@ -20,9 +20,19 @@ class ProfileTests(unittest.TestCase):
     def test_release_profile(self):
         self.assertEqual(bake.digest(self.ready), bake.PREPARED_HASH)
         self.assertEqual(bake.inspect(self.records), {
-            "records": 129, "variants": 1108, "scenes": {"fp16": 48, "fp32": 48}})
+            "records": 131, "variants": 1128, "scenes": {"fp16": 49, "fp32": 49}})
         for data in self.records.values():
             self.assertEqual(bake.canonical(data), data)
+
+    def test_finish_preload_is_required_even_when_counts_match(self):
+        records = self.records.copy()
+        for group in bake.GROUPS.values():
+            prefix = f"{bake.SCENE}/{group}/"
+            data = records.pop(prefix + bake.FINISH)
+            self.assertEqual(sum(bool(v) for v in bake.variants(data)), 10)
+            records[prefix + "0" * 40 + ".vulkan.cache"] = data
+        with self.assertRaisesRegex(ValueError, "finish banner"):
+            bake.inspect(records)
 
     def test_offline_miss_hit_and_repair(self):
         with tempfile.TemporaryDirectory() as root:

@@ -338,19 +338,28 @@ func choose(is_forest:bool):
  # one remaining sector per frame, starting with the heaviest features.
  warm_list.clear()
  if not Engine.is_editor_hint():
+  # The tutorial and menu both open on the pass. On a fresh Vulkan install
+  # the driver needs the actual finish meshes to build the banner pipelines.
+  if not wood and OS.has_feature("android") and RenderingServer.get_current_rendering_driver_name()=="vulkan":
+   _prime_feature("alpsFinish")
+   _prime_feature("alpsBase")
   for data in atlas[course]:
    if not blocks.has(course+str(int(data[0]))):warm_list.append(data)
   for feature in features.data:
    if not features.cache.has(feature[1]):warm_list.append(String(feature[1]))
 
+func _prime_feature(label:String)->bool:
+ if features.cache.has(label):return false
+ var root=features.fill(label)
+ root.visible=false
+ features.cache[label]=root
+ return true
+
 func prime():
  while not warm_list.is_empty():
   var job=warm_list.pop_back()
   if job is String:
-   if features.cache.has(job):continue
-   var root=features.fill(job)
-   root.visible=false
-   features.cache[job]=root
+   if not _prime_feature(job):continue
   else:
    var n=int(job[0])
    var key=course+str(n)

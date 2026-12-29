@@ -27,9 +27,11 @@ production/tools/android_build --release dist/NaiwaRacing-Android-arm64-mobile.a
 
 本地 `production/tools/android_build --release` 和 [Android 构建工作流](../.github/workflows/android.yml) 都先导出未签名的 arm64 APK，再用 [bake.py](android/bake.py) 加入 Godot 4.7.2 Forward Mobile 的 Vulkan 缓存。Godot 内置的 `shader_baker/enabled` 保持关闭，纯无头导出时没有 RenderingDevice。脚本同时更新 APK 和 `assets/assets.sparsepck` 索引，逐项比对原始内容。CI 计算包含预编译库的签名校验摘要，本地打包在注入后使用 Android SDK Build Tools 执行 zipalign、签名及验证。可通过 `ANDROID_HOME` 指定 SDK。调试包和编辑器直接导出不走这一步。
 
-首次构建从 [移动端预编译库](android/godot-4.7.2-mobile.zip.xz) 恢复 129 份记录，含 33 份公共记录与 FP16、FP32 各 48 份场景记录。后续构建优先复用 `.godot/naiwa-shaders/vulkan`，可用 `NAIWA_SHADER_CACHE` 指定缓存根目录。CI 独立缓存这份已解压的库，键包含库和装配脚本的摘要。命中时仍校验模板、库及着色器容器，数据损坏时从固定库恢复。两个路径都无需渲染。版本号、签名和玩家存档不进入着色器缓存。构建日志的 `prepare_ms` 是校验模板与准备着色器的时间，`total_ms` 还包括注入与验包。
+首次构建从 [移动端预编译库](android/godot-4.7.2-mobile.zip.xz) 恢复 131 份记录，含 33 份公共记录与 FP16、FP32 各 49 份场景记录。后续构建优先复用 `.godot/naiwa-shaders/vulkan`，可用 `NAIWA_SHADER_CACHE` 指定缓存根目录。CI 独立缓存这份已解压的库，键包含库和装配脚本的摘要。命中时仍校验模板、库及着色器容器，数据损坏时从固定库恢复。两个路径都无需渲染。版本号、签名和玩家存档不进入着色器缓存。构建日志的 `prepare_ms` 是校验模板与准备着色器的时间，`total_ms` 还包括注入与验包。
 
-Godot 按设备能力及着色器源码哈希选择记录。未覆盖的材质和后续新增的着色器仍由设备编译。更换引擎或启动场景时，重新检查首帧前的缓存缺失情况。更新预编译库时，以未注入缓存的正式导出包在两个独立、干净的 Android 测试环境中启动，保持默认画质。分别收集 FP16 和 FP32 设备首个 3D 帧时 `files/shader_cache` 下的记录，不要收集 `files/vulkan` 中设备专属的管线缓存。不要清除玩家设备数据。
+Godot 按设备能力及着色器源码哈希选择记录。未覆盖的材质和后续新增的着色器仍由设备编译。更换引擎或启动场景时，检查首帧和随后预载赛道的阶段。更新预编译库时，以未注入缓存的正式导出包在两个独立、干净的 Android 测试环境中启动，保持默认画质。在 FP16 和 FP32 设备上分别等到教学进入转向步骤，再收集 `files/shader_cache` 下的记录，不要收集 `files/vulkan` 中设备专属的管线缓存。不要清除玩家设备数据。
+
+教学、菜单和发车倒计时会调用 `Stage.prime()`，逐帧预载未显示的赛道区块。Android Vulkan 在加载画面期间通过 [stage.gd](../landscape/stage.gd) 提前创建并隐藏雪岭终点的 `alpsFinish` 和 `alpsBase`。引擎此时读取横幅、距离牌和护栏布的预编译着色器，驱动也可以提前为实际网格创建管线。进入赛道后复用这两个区块，仍按车手位置控制显示。更新 [timing.gdshader](../landscape/timing.gdshader) 时，同步核对 `bake.py` 中的 `FINISH` 与两种精度的实际文件名。
 
 ```sh
 python3 -B production/android/bake.py "$WORK/mobile.zip.xz" --freeze \
@@ -37,7 +39,7 @@ python3 -B production/android/bake.py "$WORK/mobile.zip.xz" --freeze \
 python3 -B -m unittest discover -s production/android -v
 ```
 
-替换库时同步更新 `PROFILE_HASH`、`PREPARED_HASH` 和覆盖测试。更换导出模板时重新核对 `ENGINE_HASH`、着色器分组和文件格式。复测时在同一设备上交替全新安装相同签名的基础包与预编译包，比较 `Naiwa startup` 中的 `total` 和首帧前新建的 `*.vulkan.cache` 数量。Android Activity 启动时间不代表游戏首帧。
+替换库时同步更新 `PROFILE_HASH`、`PREPARED_HASH` 和覆盖测试。更换导出模板时重新核对 `ENGINE_HASH`、着色器分组和文件格式。复测时在同一设备上交替全新安装相同签名的基础包与预编译包，比较 `Naiwa startup` 中的 `total`，同时检查首帧和进入转向教学后新建的 `*.vulkan.cache` 数量。Android Activity 启动时间不代表游戏首帧。
 
 ### 手机触控
 
