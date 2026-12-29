@@ -164,6 +164,29 @@ class BakingTests(unittest.TestCase):
             self.assertNotEqual(fingerprint(name, b"old"), fingerprint(name, b"new"))
         self.assertEqual(fingerprint("vroom.sample", b"old"), fingerprint("vroom.sample", b"new"))
 
+    def test_scene_cache_ignores_only_generated_ids(self):
+        def scene(local, nodes):
+            return (b"RSRC local://PackedScene_" + local + b"\0material"
+                    + struct.pack("<II", 5, 9) + b"node_ids\0"
+                    + struct.pack("<II", 32, len(nodes)) + nodes * 4
+                    + struct.pack("<II", 5, 11) + b"conn_count\0")
+        a = scene(b"5qawn", b"ab")
+        b = scene(b"wxb48", b"cd")
+        self.assertEqual(bake.stable_scene(a), bake.stable_scene(b))
+        for other in [b.replace(b"material", b"modified"), scene(b"wxb48", b"cde"), b[:-1]]:
+            self.assertNotEqual(bake.stable_scene(a), bake.stable_scene(other))
+        self.assertEqual(bake.stable_scene(a[:-1]), a[:-1])
+        def fingerprint(name, data):
+            entry = (112, len(data), hashlib.md5(data).digest())
+            with patch.object(bake, "catalog", return_value=({name: entry}, 112, 128)), \
+                    patch.object(bake, "load", return_value=data):
+                return bake.cache_key(self.exe)
+        for scene_name in ["launch", "rally"]:
+            name = ".godot/exported/133200997/export-" + "0"*32 + "-" + scene_name + ".scn"
+            self.assertEqual(fingerprint(name, a), fingerprint(name, b))
+            self.assertNotEqual(fingerprint(name, a), fingerprint(name, b.replace(b"material", b"modified")))
+        self.assertNotEqual(fingerprint("vehicle.scn", a), fingerprint("vehicle.scn", b))
+
     def test_dummy_renderer_stops_before_packaging(self):
         def dummy(args, env, timeout):
             started = self.render(args, env, timeout)

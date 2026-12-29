@@ -25,7 +25,9 @@ from metal_catalog import DIRECTORY, assemble, at, catalog, ensure, load, pad, v
 NAME = re.compile(r"[a-zA-Z0-9_]+/[0-9a-f]{64}/[0-9a-f]{40}\.d3d12\.cache")
 SCENE = "SceneForwardClusteredShaderRD"
 CACHE = Path("Godot/app_userdata/奶蛙飞车/shader_cache")
-DEFAULT_CACHE = Path(__file__).resolve().parents[2] / ".godot/naiwa-shaders"
+PROJECT = Path(__file__).resolve().parents[2]
+DEFAULT_CACHE = PROJECT / ".godot/naiwa-shaders"
+EXPORTED_SCENE = re.compile(r"\.godot/exported/\d+/export-([0-9a-f]{32})-(launch|rally)\.scn")
 NON_RENDERING = {"runtime/records.gdc", "race/handling.gdc", "ui/dashboard.gdc",
                  "ui/paddock.gdc", "ui/pit_stop.gdc", "ui/sound_bank.gdc"}
 
@@ -71,7 +73,37 @@ def template_digest(exe):
         return bytes.fromhex(digest(exe))
 
 
-def cache_key(exe):
+def stable_scene(blob):
+    # Godot 4.7.2 assigns fresh local resource and node IDs when packing
+    # our text scenes. Ignore only those two fields for hashing. Leave the
+    # actual export untouched and fall back to raw bytes on unknown layouts.
+    ids = struct.pack("<II", 5, 9) + b"node_ids\0" + struct.pack("<I", 32)
+    connections = struct.pack("<II", 5, 11) + b"conn_count\0"
+    resource = re.search(rb"local://PackedScene_([a-z0-9]{5})\0", blob)
+    if not (blob.startswith(b"RSRC") and resource and blob.count(ids) == 1):
+        return blob
+    pos = blob.index(ids) + len(ids)
+    if pos + 4 > len(blob):
+        return blob
+    end = pos + 4 + 4 * at(blob, pos)
+    if not blob.startswith(connections, end) or resource.end() > pos:
+        return blob
+    return (blob[:resource.start(1)] + bytes(5) + blob[resource.end(1):pos + 4]
+            + bytes(end - pos - 4) + blob[end:])
+
+
+def game_entries(pack):
+    files, _, _ = catalog(pack)
+    with pack.open("rb") as stream:
+        for name, entry in sorted(files.items()):
+            ensure(not name.startswith(DIRECTORY), "Expected a fresh, unbaked export")
+            _, length, checksum = entry
+            if EXPORTED_SCENE.fullmatch(name):
+                checksum = hashlib.md5(stable_scene(load(stream, entry))).digest()
+            yield name, name.encode() + b"\0" + struct.pack("<Q", length) + checksum
+
+
+def cache_key(exe, game_hash=None):
     # The exported PCK already contains the configured project, all imported
     # materials, includes, scene data and compiled scripts. Never key only on
     # *.gdshader: this game also creates shaders and materials from GDScript.
@@ -83,20 +115,20 @@ def cache_key(exe):
         key.update(bytes.fromhex(digest(path)))
     for code in (Path(__file__), Path(offscreen.__file__), Path(sys.modules["metal_catalog"].__file__)):
         key.update(bytes.fromhex(digest(code)))
-    files, _, _ = catalog(exe.with_suffix(".pck"))
-    for name, (_, length, checksum) in sorted(files.items()):
-        ensure(not name.startswith(DIRECTORY), "Expected a fresh, unbaked export")
+    for name, entry in game_entries(exe.with_suffix(".pck")):
+        if game_hash is not None:
+            game_hash.update(entry)
         if name.endswith((".oggvorbisstr", ".sample", ".wav.import", ".ogg.import")):
             continue
         if name in NON_RENDERING:
             # Reclassify these pure gameplay/layout scripts if they start
             # controlling materials. Missing source is a conservative miss.
-            source = Path(__file__).resolve().parents[2] / name[:-1]
+            source = PROJECT / name[:-1]
             if source.is_file() and not re.search(
                     r"shader|material|rendering|viewport|compositor|mesh|particles|\.t?res\b|\.t?scn\b",
                     source.read_text(encoding="utf-8"), re.I):
                 continue
-        key.update(name.encode() + b"\0" + struct.pack("<Q", length) + checksum)
+        key.update(entry)
     return key.hexdigest()
 
 
@@ -261,7 +293,8 @@ def store_capture(path, groups, report):
 def bake(exe, cache_dir=None):
     start = time.monotonic()
     pack = exe.with_suffix(".pck")
-    key = cache_key(exe)
+    game_hash = hashlib.sha256()
+    key = cache_key(exe, game_hash)
     path = cache_dir / key / "capture.zip" if cache_dir else None
     cached = restore(path, key) if path else None
     print(f"DXIL cache {'HIT' if cached else 'MISS'} {key}", flush=True)
@@ -285,6 +318,7 @@ def bake(exe, cache_dir=None):
             ensure(all(load(f, entries[k]) == value for k, value in groups.items()),
                    "Packed shader data differs from the measured profile")
         report = dict(key=key, groups=len(groups), variants=count, shader_sha256=shader_digest(groups),
+                      game_catalog_sha256=game_hash.hexdigest(),
                       extra_bytes=candidate.stat().st_size - pack.stat().st_size)
         if cached:
             # Never label the previous capture's timings as a new measurement.
