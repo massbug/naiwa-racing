@@ -1,13 +1,18 @@
 ## 奶家国度
 
-本次更新包含两圈竞速、局域网对战、退赛观战、三级漂移和分场景配乐。退赛后可切换车手与镜头，第二圈沿同一条赛道继续比赛。
+### v2.1.1 更新内容
+
+- 新玩家首次进入游戏时会自动开始六步驾驶教学，可随时跳过。已有存档的玩家可在车库选择「新手教学」。
+- 手机端加深了摇杆底色，拉开了技能与氮气按钮的间距。
+- 修复首次渲染时树冠可能出现蓝色色块的问题。
+- Mac、Windows 和 Android 版扩大了着色器预编译覆盖范围。Android 版还会在加载时提前准备终点横幅和护栏，减少教学刚开始时的卡顿。
 
 ### 下载与安装
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
 | Apple M3，macOS 26 | [NaiwaRacing-macOS-m3.dmg](@ASSETS@/NaiwaRacing-macOS-m3.dmg) | 带预编译着色器 |
-| 其他兼容 Metal 的 Mac | [NaiwaRacing-macOS-universal.dmg](@ASSETS@/NaiwaRacing-macOS-universal.dmg) | 支持 Apple Silicon 和 Intel，首次启动会编译着色器 |
+| 其他兼容 Metal 的 Mac | [NaiwaRacing-macOS-universal.dmg](@ASSETS@/NaiwaRacing-macOS-universal.dmg) | 支持 Apple Silicon 和 Intel，按设备兼容性加载预编译着色器 |
 | Windows x86-64 | [NaiwaRacing-Windows-x86_64.zip](@ASSETS@/NaiwaRacing-Windows-x86_64.zip) | 完整解压后运行 `NaiwaRacing.exe`，保留同目录的 PCK 文件 |
 | Android ARM64 | [NaiwaRacing-Android-arm64-release.apk](@ASSETS@/NaiwaRacing-Android-arm64-release.apk) | 沿用原正式版签名。旧调试版签名不同，无法直接覆盖，请勿在未备份存档时卸载 |
 
