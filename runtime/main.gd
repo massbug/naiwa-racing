@@ -42,6 +42,8 @@ var mix_dirty:=false
 var lan
 var room
 var game
+var tutorial:Race.Tutorial:
+ get:return game.tutorial if game else null
 var standings
 const Spectator=preload("res://runtime/spectator.gd")
 const WATCH_WINDOW:=10.
@@ -169,7 +171,8 @@ func _ready():
  get_window().size_changed.connect(_viewport_changed)
  get_window().focus_exited.connect(_lost_focus)
  sound.toggle(muted)
- _viewport_changed()
+ # The Stage child has already applied its initial graphics settings.
+ _viewport_changed(stage.quality!=quality)
  if staging:
   gui.visible=false
   return
@@ -187,15 +190,17 @@ func prepare_course(forest:bool):
  stage.choose(forest)
  stage.drive(12.49 if forest else 1346.,false,false,.0)
 
-func open_menu():
+func open_menu(allow_tutorial:=false):
  staging=false
- _home()
+ if allow_tutorial and not cfg.get_value("game","tutorial_done",true):
+  _start(-1,null,true)
+ else:_home()
  gui.visible=true
  process_mode=Node.PROCESS_MODE_INHERIT
 
-func _viewport_changed():
+func _viewport_changed(refresh_stage:=true):
  budget.reset()
- stage.set_quality(quality)
+ if refresh_stage:stage.set_quality(quality)
  get_viewport().scaling_3d_scale=stage.scale_target*mobile_power.resolution
  camera.hq=quality!=2
  fx.quality=quality
@@ -274,9 +279,25 @@ func _clear():
  reel=null
 
 func _home():
+ if tutorial:_mark_tutorial_done()
  _clear()
  state="menu"
  _menu()
+
+func _mark_tutorial_done():
+ if cfg.get_value("game","tutorial_done",false):return
+ cfg.set_value("game","tutorial_done",true)
+ _save()
+
+func _tutorial_tick(keys:Dictionary):
+ var waiting=tutorial.waiting
+ if tutorial.tick(game,TRACK_STEP,keys):
+  if tutorial.step==Race.Tutorial.DONE:
+   _mark_tutorial_done()
+   sound.cue("finish")
+  else:sound.cue("click")
+ elif not waiting and tutorial.waiting:
+  sound.drive(0,0,false,false,1.)
 
 func _cup_status():
  gui.cup_resume=not Records.pending(cfg,woods,selected).is_empty()
@@ -457,15 +478,21 @@ func _lan_frame(dt):
  _render(dt)
  for idx in lan.inputs:game.cars[idx].bot=false
 
-func _start(stop: int=-1,leg: Relay=null):
+func _start(stop: int=-1,leg: Relay=null,lesson:=false):
  if not lan and mobile_power.severity>=4 or stop>=0 and not album.open(stop):return
  _clear()
  _dress()
  state="race"
  game=Race.new()
- var opener=Records.pending(cfg,woods,selected) if stop<0 and leg==null and discipline==Run.CUP else PackedInt32Array()
+ var opener=Records.pending(cfg,woods,selected) if not lesson and stop<0 and leg==null and discipline==Run.CUP else PackedInt32Array()
  game.pace=album.pace
- if lan:
+ if lesson:
+  # Solo with driver abilities, independent of the selected event and course.
+  game.setup(selected,false,true,1617,Run.STYLE)
+  game.tutorial=Race.Tutorial.new()
+  game.run.valid=false
+  game.laps=1
+ elif lan:
   game.pace=lan.pace
   game.setup(lan.chosen,lan.woods,false,lan.race_seed,Run.CLASSIC)
   lan.attach(game)
@@ -476,8 +503,8 @@ func _start(stop: int=-1,leg: Relay=null):
   game.tour.previous=album.best[stop]
  if game.cup:game.cup.grid(game,woods,opener)
  game.assist=assist
- gui.begin_run(game.run.mode,game.relay.best if game.relay else album.best[stop] if game.tour else _best())
- if not lan:
+ gui.begin_run(game.run.mode,0. if lesson else game.relay.best if game.relay else album.best[stop] if game.tour else _best())
+ if not lan and not lesson:
   Records.load_run(cfg,game)
   ghost.prepare(game)
  gates.visible=game.run.lights!=null
@@ -488,8 +515,8 @@ func _start(stop: int=-1,leg: Relay=null):
  stage.evening(gates.visible or (game.cup!=null and game.cup.final) or (game.course!=null and game.course.night))
  game.event.connect(_event)
  stage.choose(game.forest)
- camera.mode=preferred_camera if preferred_camera>=0 else 2 if game.forest and game.run.mode==Run.TIME else 0
- count=.78 if game.run.mode==Run.FREE else 3.2
+ camera.mode=0 if lesson else preferred_camera if preferred_camera>=0 else 2 if game.forest and game.run.mode==Run.TIME else 0
+ count=0. if lesson else .78 if game.run.mode==Run.FREE else 3.2
  sound.cue("start")
  _render(0.)
 
@@ -625,6 +652,10 @@ func command(cmd:String,value:int=0):
   return
  if cmd in ["solo","discipline","quality","help","resume"] and not testing:sound.cue("click")
  match cmd:
+  "tutorial":
+   if state=="menu" and not dialog:_start(-1,null,true)
+  "skip_tutorial":
+   if tutorial and dialog in ["","pause"]:_home()
   "lan":_lan_open()
   "events":
    if state!="menu":return
@@ -739,6 +770,9 @@ func command(cmd:String,value:int=0):
   "home":_home()
   "start":_start()
   "again":
+   if tutorial:
+    _start(-1,null,true)
+    return
    if game and game.relay and state=="results":
     _relay_menu()
     return
@@ -906,13 +940,17 @@ func _unhandled_key_input(e:InputEvent):
    command("car",Race.LINE_UP[posmod(Race.LINE_UP.find(selected)+d,5)])
   elif k>=KEY_1 and k<=KEY_5:command("car",Race.LINE_UP[k-KEY_1])
   elif k==KEY_F1:command("help")
+  elif k==KEY_F2:command("tutorial")
  elif state=="race":
+  if tutorial and (k==KEY_ESCAPE or (tutorial.step==Race.Tutorial.DONE and k in [KEY_ENTER,KEY_KP_ENTER])):
+   command("skip_tutorial")
+   return
   if k==KEY_BACKSPACE:command("again");return
   if k==KEY_B:_retry();return
   if k==KEY_ESCAPE or k==KEY_P:_pause()
   if k==KEY_C:command("camera",camera.mode+1)
   if k>=KEY_1 and k<=KEY_4:command("camera",k-KEY_1)
-  if k==KEY_H:hidden_ui=not hidden_ui
+  if k==KEY_H and not tutorial:hidden_ui=not hidden_ui
   if count<=0.:
    if k==KEY_SPACE:primary=true
    if k==KEY_F:secondary=true
@@ -1002,7 +1040,7 @@ func _process(delta):
  if dialog or state=="results":
   budget.suspend()
   return
- if state=="menu" or (state=="race" and count>.42):stage.prime()
+ if state=="menu" or (state=="race" and (count>.42 or tutorial)):stage.prime()
  if state=="race" and count<=0. and quality>0 and adaptive and Engine.get_write_movie_path().is_empty():
   # An intentional 30/45 Hz cap is not a GPU stall.
   if not mobile_power.active or mobile_power.cap>=60:
@@ -1036,11 +1074,15 @@ func _process(delta):
    credit+=live_dt
    var keys=_input_state() if credit+1.e-10>=TRACK_STEP else {}
    while credit+1.e-10>=TRACK_STEP and not game.done:
-    game.step(TRACK_STEP,keys)
+    if tutorial:_tutorial_tick(keys)
+    else:game.step(TRACK_STEP,keys)
     credit=maxf(0.,credit-TRACK_STEP)
     primary=false
     secondary=false
    if game.done:
+    if tutorial:
+     _home()
+     return
     camera.clear_glance()
     state="finish"
     if not game.solo:
@@ -1219,11 +1261,14 @@ func _render(dt):
    if camera.reverse:touch.cancel_look()
    camera.free_look(feed,touch.look,dt)
   elif not camera.glance.is_zero_approx():camera.clear_glance()
- var speed=clampf(me.v/45.,0.,1.2)
+ # Waiting stops the car and its effects, but camera controls still respond.
+ var waiting=tutorial and tutorial.waiting
+ if waiting:dt=0.
+ var speed=0. if waiting else clampf(me.v/45.,0.,1.2)
  # Only continuous tracking shots have valid velocities across an entire
  # take. Close-ups with editorial cuts use focus and keep the shutter off.
  var tracking=state=="reel" and reel.index in [1,7,8]
- var driving=driving_view and count<=0. and camera.mode!=3 and not camera.reverse
+ var driving=driving_view and not waiting and count<=0. and camera.mode!=3 and not camera.reverse
  var moving=camera.motion>.0 and quality!=2 and (driving or tracking)
  motes.follow(camera,elapsed,stage.last_tint,quality,speed*camera.motion if moving else .0)
  if previous_view!=camera.mode:
@@ -1309,9 +1354,10 @@ func _render(dt):
  elif state=="race":
   gui.hud(game,camera.mode,count,hidden_ui)
   touch.countdown=count
-  touch.set_active(not pad.active and (count<=0. or (game.caps!=null and count<=1.3)) and dialog=="" and not hidden_ui,game)
+  var lesson_done=tutorial and tutorial.step==Race.Tutorial.DONE
+  touch.set_active(not lesson_done and not pad.active and (count<=0. or (game.caps!=null and count<=1.3)) and dialog=="" and not hidden_ui,game)
  else:
   touch.set_active(false)
- if not finishing:
+ if not finishing and not waiting:
   sound.motion(feed,dt,camera.mode if driving_view else 0)
   sound.drive(me.v,absf(me.steer),me.nitro or me.boost>0. or me.overdrive>0.,feed.forest,dt)

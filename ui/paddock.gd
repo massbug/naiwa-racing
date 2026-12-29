@@ -43,8 +43,9 @@ func _garage() -> void:
 	var side := 97. if mobile else 72.
 	snowline(x,span)
 	logo(Vector2(x,origin+68.),.87)
-	for entry in [["settings","gear",""],["help","help",""],["lan","group","联机"]]:
+	for entry in [["settings","gear",""],["help","help",""],["lan","group","联机"],["tutorial","play","新手教学"]]:
 		var w := side if not entry[2] else side+86.
+		if entry[0]=="tutorial": w += 58. if mobile else 44.
 		tab(Rect2(edge-w,origin+36.,w,h),entry[1],entry[0],entry[2])
 		edge -= w+13.
 	tab(Rect2(area.end.x-62-side-86,area.end.y-h-55.,side+86,h),"shirt","closet","换装")

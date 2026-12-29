@@ -1,5 +1,6 @@
 extends "res://ui/stickers.gd"
 ## Race instrumentation. Keep the vanishing point and the landing area clear.
+const Tutorial = Race.Tutorial
 var r
 var c: Dictionary
 var album: Album
@@ -71,6 +72,13 @@ func draw() -> void:
 	_rush()
 	p.draw_texture_rect(ui._top,Rect2(0,0,p.size.x,top+151),false,Color(1,1,1,.6))
 	p.draw_texture_rect(ui._bottom,Rect2(0,bottom-142,p.size.x,p.size.y-bottom+142),false,Color(1,1,1,.52))
+	if r.tutorial:
+		_tools()
+		if r.tutorial.step!=Tutorial.DONE:
+			_speed()
+			if not mobile and r.tutorial.step==Tutorial.SKILL:
+				_ability(0,c.cfg.icon,"skill","空格",c.cd,c.cfg.cd)
+		return
 	_place()
 	_distance()
 	_tools()
@@ -235,8 +243,89 @@ func _tools() -> void:
 		cut(b,ORANGE if hot else Color(DEEP,.53))
 		icon("exit" if not j and ui.lan_room else cmd,a.x,a.y,46 if mobile else 33,NAVY if hot else PAPER)
 		edge -= width+(21. if mobile else 11.)
+	if r.tutorial:
+		_lesson(edge)
+		if mobile and ui.heat>=3: label(right,top+122,"降温中",21,TANGERINE,1.,BOLD,true)
+		return
 	if mobile and ui.heat>=3:
 		label(edge-14,top+37,"降温中",21,TANGERINE,1.,BOLD,true)
+
+func _lesson(edge: float) -> void:
+	var lesson: Tutorial = r.tutorial
+	var i := lesson.step
+	var done := i==Tutorial.DONE
+	title_at(Vector2(left+4,top+38),"新手教学",34 if mobile else 30)
+	label(left+241,top+39,"%02d / %02d"%[mini(i+1,Tutorial.DONE),Tutorial.DONE],26,PAPER,1.,DIGIT,true)
+	for j in Tutorial.DONE:
+		var slot := Rect2(left+j*41.,top+74,36,10)
+		cut(slot,MINT if j<i else ORANGE if j==i else Color(DEEP,.62),.32)
+	if lesson.waiting and i!=Tutorial.GAS:
+		cut(Rect2(left,top+99,157,40),SMOKE)
+		icon("pause",left+27,top+119,23,MINT)
+		label(left+49,top+118,"等待操作",21,PAPER)
+
+	var w := 193. if mobile else 213.
+	var box := Rect2(edge-w,top+9,w,85. if mobile else 55.)
+	var hot := hit(box,"skip_tutorial")
+	cut(box,ORANGE if done or hot else Color(DEEP,.82))
+	var ink := NAVY if done or hot else PAPER
+	var cy := box.get_center().y
+	var title := "回到车库" if done else "跳过教学"
+	if mobile:
+		label(box.get_center().x,cy-1,title,28,ink,.5)
+	else:
+		key(box.position.x+24,cy,"ENTER" if done and not gamepad else "ESC",DEEP,ink,16)
+		label(edge-24,cy-1,title,23,ink,1.)
+
+	# Use the timing strip for the current action. The road and the lower
+	# corners stay clear, including the look gesture area on phones.
+	var right_edge := box.position.x-22.
+	var span := minf(578.,right_edge-left-265.)
+	var x := minf(mid-span*.5,right_edge-span)
+	var y := top+6.
+	var tint := MINT if done else ORANGE
+	cut(Rect2(x,y,span,104),Color(DEEP,.90))
+	cut(Rect2(x,y,120,104),tint)
+	var cap := Vector2(x+60,y+52)
+	var word := ""
+	var hint := ""
+	var auto: bool = mobile and ui.controls.auto_throttle
+	match i:
+		Tutorial.GAS:
+			word = "自动油门已开启" if auto else "按住油门起步"
+			hint = "不用按油门，准备转向" if auto else "看车速表，保持加速"
+		Tutorial.LEFT:
+			word = "向左推摇杆" if mobile or gamepad else "按住 A 向左转"
+			hint = "自动油门会保持加速" if auto else "小幅转向，避开护栏"
+		Tutorial.RIGHT:
+			word = "向右推摇杆" if mobile or gamepad else "按住 D 向右转"
+			hint = "往右修正，回到路中间" if mobile or gamepad else "先松开 A，再按 D 回到路中间"
+		Tutorial.BRAKE:
+			word = "按住刹车减速"
+			hint = "松开方向，入弯前先减速"
+		Tutorial.BOOST:
+			word = "按住闪电冲刺" if mobile else "按住氮气冲刺"
+			hint = "先松开刹车，冲刺会消耗氮气"
+		Tutorial.SKILL:
+			word = ("点按" if mobile else "使用主技能   /   ")+c.cfg.skill
+			hint = "短暂加速，抵御干扰" if c.idx==4 else "按一次，比赛中能让对手减速"
+			if lesson.release_skill: hint = "先松开，再按一次"
+		Tutorial.DONE:
+			word = "教学完成！"
+			hint = "五人竞速跑两圈，抢先冲线"
+	if done:
+		icon("finish",cap.x,cap.y,58,NAVY)
+	elif mobile:
+		if i in [Tutorial.LEFT,Tutorial.RIGHT]:
+			arrow(cap,-1 if i==Tutorial.LEFT else 1,NAVY,19.,8.)
+		else:
+			icon(["gas","","","brake","bolt",c.cfg.icon][i],cap.x,cap.y,58,NAVY)
+	else:
+		var keys := ["RT","左摇杆","左摇杆","LT","A","X"] if gamepad else ["W","A","D","S","SHIFT","空格"]
+		fit(cap.x,cap.y-2,keys[i],90,43,NAVY,.5)
+	fit(x+135,y+31,word,span-170,34 if mobile else 32)
+	fit(x+135,y+73,hint,span-170,25 if mobile else 22,MINT if done else GREY,0.,BODY)
+	if not done: bar(Rect2(x+111,y+99,span-127,5),lesson.progress,MINT)
 
 func _relay() -> void:
 	var leg: Relay = r.relay

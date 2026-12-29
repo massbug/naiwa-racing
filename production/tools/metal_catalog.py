@@ -159,7 +159,9 @@ class Metal:
    out+=u(len(body))+body
   return bytes(out)
 
-def assemble(p,extra,invalid_only):
+def assemble(p,extra,invalid_only,validate_variant=valid,*,archive=None):
+ ensure(all(k.startswith(DIRECTORY) for k in extra))
+ if archive is not None:ensure(set(extra)=={archive})
  files,base,idx=catalog(p)
  original={k:v for k,v in files.items() if not k.startswith(DIRECTORY)}
  tmp=p.with_suffix('.staging')
@@ -183,7 +185,8 @@ def assemble(p,extra,invalid_only):
   for name,entry in check.items():
    b=load(f,entry)
    if name in original:ensure(entry[1:]==original[name][1:],name)
-   else:ensure(all(valid(x) for x in variants(b)),name)
+   elif name==archive:ensure(b==extra[name],name)
+   else:ensure(all(validate_variant(x) for x in variants(b)),name)
  os.replace(tmp,p)
  print('PCK verified',len(original),'unchanged game files,',len(extra),'shader groups,',p.stat().st_size,'bytes.',flush=True)
 

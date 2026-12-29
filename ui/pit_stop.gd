@@ -44,6 +44,7 @@ func _confirm() -> void:
 func _pause() -> void:
 	var game = ui.race
 	var mode: String = game.course.level.name if game.course else Run.NAMES[game.run.mode]
+	if game.tutorial: mode = "新手教学"
 	if game.laps>1: mode += "   /   %d / %d 趟"%[game.me.lap,game.laps]
 	var u := minf(1.,area.size.y/900.)
 	var h := 85. if mobile else 62.
@@ -51,23 +52,27 @@ func _pause() -> void:
 	track_header(x,y+68*u,ui.TRACK[int(game.forest)],mode)
 	tab(Rect2(end-h-14,y+38,h+14,h),"help","help")
 	tab(Rect2(end-2*h-42,y+38,h+14,h),"muted" if ui.mute else "audio","mix")
-	headline(x,y+193*u,"比赛暂停",roundi((92 if mobile else 82)*u))
+	headline(x,y+193*u,"教学暂停" if game.tutorial else "比赛暂停",roundi((92 if mobile else 82)*u))
 	var cy := y+292*u
 	var at := x
 	if not game.solo:
 		label(at,cy,"第  %d  名"%game.rank,font+3)
 		line(Vector2(x+147,cy-15),Vector2(x+147,cy+15),RULE)
 		at += 177.
-	label(at,cy,ui._clock(game.time),36,PAPER,0.,DIGIT)
+	if game.tutorial:
+		label(at,cy,"教学完成" if game.tutorial.step==Race.Tutorial.DONE else "第 %d / %d 步"%[game.tutorial.step+1,Race.Tutorial.DONE],font,MINT)
+	else: label(at,cy,ui._clock(game.time),36,PAPER,0.,DIGIT)
 	if mobile and ui.heat>=3: fit(x+w,cy,"设备发热",140.,23,ORANGE,1.)
 	var row := y+363*u
 	var size := 99.*u
 	if mobile and ui.heat>=4:
 		label(x,row+49,"温度过高，请稍后继续",31,ORANGE)
 	else:
-		action(Rect2(x,row,w,size),"继续比赛","resume","ESC",ORANGE,40 if mobile else 36)
+		action(Rect2(x,row,w,size),"继续教学" if game.tutorial else "继续比赛","resume","ESC",ORANGE,40 if mobile else 36)
 	row += size+22*u
 	var items := [["重跑本棒" if game.relay else "重新开始","ask_again","restart"],["驾驶设置","settings","gear"],["返回车库","ask_home","home"]]
+	if game.tutorial:
+		items = [["重新练习","again","restart"],["驾驶设置","settings","gear"],["返回车库","skip_tutorial","home"]]
 	if game.run.mode==Run.FREE: items.push_front(["检查点重试","checkpoint","checkpoint"])
 	var step := minf(113. if mobile else 98.,(area.end.y-row-32.)/items.size())
 	for entry in items:
@@ -220,6 +225,9 @@ func _keys() -> void:
 		["画质 / 静音","G / M","画面与声音"],
 		["全屏 / 隐藏界面","F11 / H","点空白区拖动视角"]
 	]
+	if not mobile and ui.race and ui.race.tutorial:
+		rows[5][1] = "P / 退格键"
+		rows[11] = ["跳过教学","ESC"]
 	if gamepad:
 		rows = [
 			["油门 / 刹车","RT / LT"],["转向 / 漂移","左摇杆 / 转向 + LT"],

@@ -6,6 +6,8 @@ signal event(kind: String, car: Dictionary, info: Variant)
 
 const Run = preload("res://race/run.gd")
 var run := Run.new()
+const Tutorial = preload("res://race/tutorial.gd")
+var tutorial: Tutorial
 var album_recorded := false
 const Caps = preload("res://race/caps.gd")
 var caps: Caps
@@ -97,6 +99,7 @@ func random() -> float:
 
 
 func setup(selected: int, in_forest: bool, time_trial: bool, race_seed: int=1456,mode: int=-1,stop: int=-1,leg: Relay=null) -> void:
+	tutorial = null
 	relay = leg
 	if relay:
 		relay.begin(relay.cursor)

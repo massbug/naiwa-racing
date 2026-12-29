@@ -8,6 +8,9 @@ uniform sampler2D normal_map : hint_normal,filter_linear_mipmap_anisotropic,repe
 uniform sampler2D lichen : source_color,filter_linear_mipmap,repeat_enable;
 uniform sampler2D lichen_normal : hint_normal,filter_linear_mipmap,repeat_enable;
 #include "res://landscape/snowline.gdshaderinc"
+#if CURRENT_RENDERER == RENDERER_MOBILE
+#include "res://landscape/grove/lighting.gdshaderinc"
+#endif
 uniform bool alpine=false;
 uniform int kind;
 uniform bool fine=true;
@@ -86,6 +89,9 @@ void fragment() {
         NORMAL=normalize(mix(surface,mat3(VIEW_MATRIX)*wnorm,snow*.58));
     }
     ROUGHNESS=clamp(.895+.20*(value-.07)-wet*.22,.46,.98);
+#if CURRENT_RENDERER == RENDERER_MOBILE
+    if(kind==2) ROUGHNESS=grove_roughness(ROUGHNESS,NORMAL,VIEW);
+#endif
     SPECULAR=.25+wet*.1;
     AO=clamp(.72+.28*c.g,.57,1.);
     AO_LIGHT_AFFECT=.17;

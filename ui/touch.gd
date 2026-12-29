@@ -159,6 +159,7 @@ static func icons_for(driver: int,mode: int,game=null) -> Dictionary:
 
 func _layout(area: Rect2) -> void:
 	_icons = icons_for(current,race.run.mode if race else Race.Run.CLASSIC,race)
+	if race and race.tutorial: _icons.erase("alt")
 	_zones = zones_for(area,current,_icons.has("alt"))
 	_look_area = Rect2(area.position+Vector2(area.size.x*.52,156.),Vector2(area.size.x*.48-28.,area.size.y*.65-156.))
 
@@ -177,9 +178,17 @@ func zones_for(area: Rect2,driver: int,extra: bool) -> Dictionary:
 	_disc(zones,"brake",corner-Vector2(315.,102.)*unit,84.*unit)
 	if not auto_throttle: _disc(zones,"gas",corner-Vector2(84.,78.)*unit,79.*unit)
 	_disc(zones,"nitro",corner-Vector2(166.,241.)*unit,85.*unit)
-	_disc(zones,"skill",corner-Vector2(83.,417.)*unit,75.*unit)
+	# Lift both skills together without moving the pedals or covering the
+	# tour and relay panels on shorter screens with large buttons.
+	var skill_center := corner-Vector2(83.,417.)*unit
+	var lift := 24.*unit
+	if race and race.course:
+		var hud_bottom := area.position.y+(292. if race.relay else 250.)
+		lift = clampf(skill_center.y-75.*unit-hud_bottom,0.,lift)
+	skill_center.y -= lift
+	_disc(zones,"skill",skill_center,75.*unit)
 	if extra and Race.DRIVERS[driver].alt!="":
-		_disc(zones,"alt",corner-Vector2(251.,407.)*unit,68.*unit)
+		_disc(zones,"alt",skill_center+Vector2(-168.,10.)*unit,68.*unit)
 
 	return zones
 
@@ -193,6 +202,7 @@ func _inside(key: String,pos: Vector2,margin: float) -> bool:
 
 func _hit_zone(pos: Vector2) -> String:
 	for key in _zones:
+		if key=="skill" and race and race.tutorial and race.tutorial.step!=Race.Tutorial.SKILL: continue
 		if _inside(key,pos,12. if key=="stick" else 7.):
 			return key
 	return ""
@@ -291,7 +301,15 @@ func _draw_controls() -> void:
 	var center := disc.get_center()
 	var radius := disc.size.x*.5
 	var held := _is_pressed("stick")
-	panel.draw_circle(center,radius,Color(INK,.18),true,-1.,true)
+	if race.tutorial:
+		var lesson: Race.Tutorial = race.tutorial
+		if lesson.step==Race.Tutorial.DONE: return
+		var target: String = Race.Tutorial.CONTROL[lesson.step]
+		if _zones.has(target):
+			var zone: Rect2 = _zones[target]
+			var pulse := .5+.5*sin(Time.get_ticks_msec()*.006)
+			panel.draw_arc(zone.get_center(),zone.size.x*.5+9.+pulse*5.,0.,TAU,96,Color(BOOST,.92-.32*pulse),6.,true)
+	panel.draw_circle(center,radius,Color(INK,.36),true,-1.,true)
 	panel.draw_arc(center,radius,0.,TAU,96,ORANGE if held else Color(PAPER,.55),3.,true)
 	var knob := center+_knob*radius*.68
 	panel.draw_circle(knob,radius*.34,ORANGE if held else Color(PAPER,.43),true,-1.,true)
@@ -305,6 +323,7 @@ func _draw_controls() -> void:
 	var energy: float = 1. if ready else c.overdrive/c.can_time if c.overdrive>0. else c.energy*.01
 	var launch := countdown>0. and countdown<=.72
 	_button("nitro",DANGER if c.nitro_empty else BOOST,energy,ready or launch)
+	if race.tutorial and race.tutorial.step!=Race.Tutorial.SKILL: return
 	if race.run.mode==Race.Run.FREE:
 		_button("skill")
 	elif race.run.lights:

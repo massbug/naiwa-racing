@@ -21,12 +21,10 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  export:
     name: Godot 4.7.2 · Windows x86_64 export
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    outputs:
-      digest: ${{ steps.export.outputs.digest }}
     env:
       VERSION: ${{ inputs.version }}
     steps:
@@ -59,8 +57,7 @@ jobs:
         run: '"$GODOT" --headless --audio-driver Dummy --path "$PWD" --import'
       - name: Test races
         run: python3 -B production/tools/run_race_checks.py "$PWD"
-      - name: Export Windows x86_64 and validate ZIP
-        id: export
+      - name: Export the Windows base package (no GPU on Linux)
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/build/NaiwaRacing-Windows"
@@ -68,12 +65,65 @@ jobs:
           "$GODOT" --headless --audio-driver Dummy --path "$PWD" --export-release Windows "$out/NaiwaRacing.exe"
           test -s "$out/NaiwaRacing.exe"
           test -s "$out/NaiwaRacing.pck"
-          cd "$RUNNER_TEMP/build"
-          file=NaiwaRacing-Windows-x86_64.zip
-          zip -qr -6 "$file" NaiwaRacing-Windows
-          unzip -tq "$file"
-          sha256sum "$file" | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "digest=$(sha256sum "$file" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-base-untuned
+          path: ${{ runner.temp }}/build/NaiwaRacing-Windows/
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+          retention-days: 1
+
+  build:
+    name: Bake and verify startup shaders on Windows
+    needs: export
+    runs-on: windows-2025
+    timeout-minutes: 60
+    outputs:
+      digest: ${{ steps.package.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            production/windows
+            production/tools
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-base-untuned
+          path: ${{ runner.temp }}/build/NaiwaRacing-Windows/
+      - name: Collect DXIL on a private desktop and check a second fresh profile
+        shell: pwsh
+        run: |
+          $py = (Get-Item "$env:RUNNER_TOOL_CACHE/Python/3.14.*/x64/python.exe" | Select-Object -First 1).FullName
+          if (!$py) { throw "Python 3.14 is required for Zstandard verification." }
+          & $py -B -m unittest discover -s production/windows -v
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $py -B -u -X utf8 production/windows/bake.py "$env:RUNNER_TEMP/build/NaiwaRacing-Windows/NaiwaRacing.exe" --report startup.json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "### D3D12 startup on the build host" >> $env:GITHUB_STEP_SUMMARY
+          "Separate game profiles, shared OS driver cache. Software adapters do not represent player hardware." >> $env:GITHUB_STEP_SUMMARY
+          Get-Content startup.json | ForEach-Object { "    $_" } >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-startup
+          path: startup.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+      - name: Archive the verified package
+        id: package
+        shell: pwsh
+        run: |
+          Set-Location "$env:RUNNER_TEMP/build"
+          $file = "NaiwaRacing-Windows-x86_64.zip"
+          7z a -tzip -mx=6 $file NaiwaRacing-Windows
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          7z t $file
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $digest = (Get-FileHash -Algorithm SHA256 $file).Hash.ToLowerInvariant()
+          "$digest  $file" >> $env:GITHUB_STEP_SUMMARY
+          "digest=$digest" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: NaiwaRacing-Windows-x86_64-${{ inputs.version }}

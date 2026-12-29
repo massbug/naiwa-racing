@@ -1,6 +1,9 @@
 shader_type spatial;
 render_mode cull_disabled,diffuse_lambert_wrap,specular_schlick_ggx;
 uniform sampler2D atlas : source_color,filter_linear_mipmap_anisotropic,repeat_disable;
+#if CURRENT_RENDERER == RENDERER_MOBILE
+#include "res://landscape/grove/lighting.gdshaderinc"
+#endif
 #include "res://landscape/grove/season.gdshaderinc"
 #include "res://landscape/snowline.gdshaderinc"
 uniform int kind;
@@ -81,4 +84,7 @@ void fragment() {
         ROUGHNESS=.72;
         SPECULAR=.19;
     }
+#if CURRENT_RENDERER == RENDERER_MOBILE
+    ROUGHNESS=grove_roughness(ROUGHNESS,NORMAL,VIEW);
+#endif
 }

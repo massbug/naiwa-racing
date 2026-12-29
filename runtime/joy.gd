@@ -171,6 +171,8 @@ func _menu_button(app,b: int) -> void:
 
 func _drive_button(app,b: int,down: bool) -> void:
 	match b:
+		JOY_BUTTON_B:
+			if down and app.tutorial: app.command("skip_tutorial")
 		JOY_BUTTON_START:
 			if down: app.command("pause")
 		JOY_BUTTON_A: boost = down

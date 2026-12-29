@@ -47,6 +47,18 @@ var displayed:=.0
 var revealing:=false
 var first_draw_pending:=false
 var probe:=false
+var startup_report:=""
+var conditional_metal:=false
+
+func _mount_metal_library()->bool:
+ # The universal export keeps these entries out of Godot's cache search
+ # path until we know the active device supports the compiled libraries.
+ const LIBRARY="res://.godot/shader_cache/apple9.zip"
+ if not OS.has_feature("macos") or RenderingServer.get_current_rendering_driver_name()!="metal":return false
+ if not FileAccess.file_exists(LIBRARY):return false
+ if OS.get_version().get_slice(".",0).to_int()<26:return false
+ if not RenderingServer.get_video_adapter_name().ends_with("(Apple9)"):return false
+ return ProjectSettings.load_resource_pack(LIBRARY,false)
 
 func _enter_tree():
  get_window().title=Marks.DISPLAY_NAME
@@ -66,6 +78,18 @@ func _enter_tree():
 func _ready():
  if OS.has_feature("mobile") and DisplayServer.get_name()!="headless":Engine.max_fps=30
  timeline["start"]=Time.get_ticks_msec()
+ conditional_metal=_mount_metal_library()
+ if "--startup-check" in OS.get_cmdline_user_args():
+  startup_report=OS.get_environment("NAIWA_STARTUP")
+  if not startup_report.is_absolute_path() or not RenderingServer.get_rendering_device():
+   printerr("Startup check needs a rendering device and an absolute NAIWA_STARTUP path.")
+   get_tree().quit(2)
+   return
+  if DisplayServer.get_name()=="embedded":
+   var rid:=get_tree().root.get_viewport_rid()
+   RenderingServer.viewport_attach_to_screen(rid,Rect2(),-1)
+   RenderingServer.viewport_set_update_mode(rid,RenderingServer.VIEWPORT_UPDATE_ALWAYS)
+  seed(683001)
  test="--benchmark" in OS.get_cmdline_user_args() and not OS.get_environment("NAIWA_METRICS").is_empty()
  probe="--switch-check" in OS.get_cmdline_user_args() and not OS.get_environment("TAKES").is_empty()
  if probe:get_tree().root.add_child.call_deferred(load("res://runtime/travel.gd").new())
@@ -170,6 +194,7 @@ func _enter():
  viewport.disable_3d=true
  game=scene.instantiate()
  game.testing=test
+ game.get_node("Stage").quality=level
  # Keep the threaded cache entries available to stage.prime, which may
  # first need the finish banners or a bridge after the initial menu draw.
  for asset in pinned:
@@ -181,13 +206,15 @@ func _enter():
  # band is attached. Instancing happens once per scene, never on a key press.
  amount=.83
  timeline["attached"]=Time.get_ticks_msec()
- message="准备雪岭公路"
- await tree.process_frame
- game.prepare_course(false)
- amount=.9
+ # Both default entries use the road. Warm both tracks, ending on the
+ # one we are about to show, so no third scenery swap is needed.
  message="准备雾林速降"
  await tree.process_frame
  game.prepare_course(true)
+ amount=.9
+ message="准备雪岭公路"
+ await tree.process_frame
+ game.prepare_course(false)
  # The first 3D submission can block the main loop while the driver
  # builds its pipelines. Show the last *completed* step before submitting,
  # and reserve the last segment for an actual rendered frame.
@@ -200,7 +227,7 @@ func _enter():
  await tree.process_frame
  game.muted=silent
  game.sound.toggle(silent)
- game.open_menu()
+ game.open_menu(not test and not probe)
  if score:score.follow(game)
  pinned.clear()
  viewport.disable_3d=false
@@ -224,7 +251,37 @@ func _enter():
   profile.begin(scene,timeline,game)
   return
  tree.current_scene=game
+ if not startup_report.is_empty():
+  await RenderingServer.frame_post_draw
+  _report_startup()
+  return
  get_parent().queue_free()
+
+func _report_startup():
+ # Use normal profile routing and actual rendered frames, including the
+ # reveal. Only the explicit diagnostic mode reads back an optional PNG.
+ var result={
+  "total_ms":timeline.first_3d,"first_3d_ms":timeline.first_3d-timeline.bands,
+  "visible_ms":Time.get_ticks_msec(),"timeline":timeline,
+  "renderer":RenderingServer.get_current_rendering_method(),
+  "driver":RenderingServer.get_current_rendering_driver_name(),
+  "gpu":RenderingServer.get_video_adapter_name(),"display":DisplayServer.get_name().to_lower(),
+  "draws":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+  "quality":game.quality,"tutorial":game.tutorial!=null,"conditional_metal":conditional_metal,
+  "resolution":str(get_viewport().size),"scale":get_viewport().scaling_3d_scale,
+  "taa":get_viewport().use_taa,
+ }
+ var out:=FileAccess.open(startup_report,FileAccess.WRITE)
+ if not out or result.draws<=0:
+  get_tree().quit(2)
+  return
+ out.store_string(JSON.stringify(result,"  "))
+ out.close()
+ if OS.get_environment("NAIWA_STARTUP_PNG")=="1":
+  get_viewport().get_texture().get_image().save_png(startup_report.get_basename()+".png")
+ # Allow pending pipeline requests to drain before shutting down the RD.
+ for i in 30:await get_tree().process_frame
+ get_tree().quit()
 
 func _unhandled_key_input(event:InputEvent):
  if entered or test or probe:return
