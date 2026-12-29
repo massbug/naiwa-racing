@@ -12,6 +12,8 @@ const NUMBER=preload("res://ui/ApexDisplay.ttf")
 const PAPER=Color("fffdf7")
 const LIGHT=Color("ff8041")
 const DESIGN=Vector2(1600.,900.)
+const BEFORE_FIRST_FRAME:=.94
+const FINISH_SPEED:=.55
 const Save=preload("res://runtime/save.gd")
 const MAPS={
  "alpine/":"radiance.jpg cumulus.jpg tunnel.hdr",
@@ -153,9 +155,15 @@ func _process(_dt:float):
  # A slow upload must not make the next animation frame jump forward.
  var tick:=minf(_dt,.033)
  time+=tick
- displayed=move_toward(displayed,amount,tick*maxf(.55,8.*(amount-displayed)))
- if revealing and displayed>=1.:
-  modulate.a=move_toward(modulate.a,0.,tick*4.5)
+ if revealing:
+  # Start the clock only after the first 3D submission. Capping the fade
+  # at 33 ms per frame can keep the cover up for minutes on a software GPU.
+  var elapsed:=(Time.get_ticks_msec()-int(timeline.first_3d))*.001
+  var finish_time:=(1.-BEFORE_FIRST_FRAME)/FINISH_SPEED
+  displayed=minf(1.,BEFORE_FIRST_FRAME+elapsed*FINISH_SPEED)
+  modulate.a=clampf(1.-(elapsed-finish_time)*4.5,0.,1.)
+ else:
+  displayed=move_toward(displayed,amount,tick*maxf(FINISH_SPEED,8.*(amount-displayed)))
  if loading:
   _images()
   if failed:return
@@ -219,7 +227,7 @@ func _enter():
  # builds its pipelines. Show the last *completed* step before submitting,
  # and reserve the last segment for an actual rendered frame.
  first_draw_pending=true
- amount=.94
+ amount=BEFORE_FIRST_FRAME
  displayed=amount
  message="正在准备 3D 画面"
  queue_redraw()
@@ -280,6 +288,9 @@ func _report_startup():
  if OS.get_environment("NAIWA_STARTUP_PNG")=="1":
   get_viewport().get_texture().get_image().save_png(startup_report.get_basename()+".png")
  # Allow pending pipeline requests to drain before shutting down the RD.
+ # On WARP each extra 3D frame can take many seconds. Stop submitting
+ # new 3D work once the Windows diagnostic has finished measuring.
+ if OS.has_feature("windows"):get_viewport().disable_3d=true
  for i in 30:await get_tree().process_frame
  get_tree().quit()
 
