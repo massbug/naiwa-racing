@@ -50,13 +50,22 @@ CI 将 20 个比赛场景分到四个独立进程，最终核对每条赛道、�
 | 名称 | 建议使用环境 | 资源 |
 | --- | --- | --- |
 | m3 | Apple M3 与 macOS 26 | 随包提供 Metal 4 着色器库 |
-| universal | 其他 GPU 或系统版本 | 在本机生成着色器缓存，第一次打开需要更长时间 |
+| universal | 其他 GPU 或系统版本 | 新构建在 macOS 26 以上的 Apple9 设备上按需加载同一套库。其他设备走本机编译 |
 
 两份应用都含 arm64 和 x86_64 可执行文件。通用包的官方模板记录了 Apple Silicon 对应 macOS 13、Intel 对应 macOS 11 的最低版本。这是模板声明，实机测试在 Apple M3 与 macOS 26.2 上完成。前向渲染仍要求兼容的 Metal 硬件。
 
 v2.0.0 的两份安装盘有相同的 628 个游戏文件。M3 版多带了 150 组共 1,429 个着色器变体，安装盘约大 103 MiB。两版提供相同的画质选项、赛道和音效。
 
-《奶家国度》开发版的 M3 预编译库覆盖车库、瓶盖光晕和换圈计时通道。两份本地导出的游戏文件逐项一致，M3 包额外提供 168 组共 1,694 个 Metal 变体。用 `production/macos/build` 一次生成两个版本，在 M3 上打开输出目录下的 `m3/奶家国度.app`。用 `production/tools/mac_build` 直接导出的通用包在第一次显示三维场景时仍可能需要较长时间编译。[复测方法](../README.md)介绍了用独立目录采集启动和行驶数据的步骤。
+v2.1.0 的 M3 包提供 168 组共 1,694 个 Metal 变体，通用包没有预置库。当前构建在两份应用中保留同一份游戏数据。M3 包从引擎初始化起使用预编译库。通用包把这些变体保存在 PCK 内的独立 ZIP 里，载入页核对 Metal、系统版本和当前 GPU 系列后再挂载，所以引擎早期仍有少量编译。旧系统与其他设备不会加载不兼容的库。两份包都保留原有画质档位。
+
+在 Apple9、macOS 26 或更新版本运行以下命令，可用空白游戏目录对比同一份游戏数据的三种缓存配置。
+
+```sh
+production/macos/build "$WORK/export"
+python3 -B production/macos/startup.py "$WORK/export" "$WORK/startup"
+```
+
+请使用新的输出目录。脚本通过同版 Godot 的 `--embedded --main-pack` 离屏运行正式导出的 PCK。发行可执行文件不支持这个显示模式。每组默认运行三次，轮换顺序，共用系统驱动缓存。使用 1440×810、高画质、TAA 和静音音频驱动，保留首次教学路径。每轮写入 JSON、引擎日志和教学首屏 PNG。汇总见 `summary.json`。其中 `visible_ms` 计到载入页完全消失，`first_3d_ms` 是提交首个 3D 画面的等待时间，`new_scene_groups` 只统计新写入的 Forward+ 场景着色器组。编译管线和设备驱动仍会影响时间。
 
 ## 如何核验
 
@@ -95,6 +104,22 @@ python3 -B production/macos/inspect_dmg.py "$ARTIFACT" "$DESTINATION" --commit "
 
 凭据采用与 [naiwa-pointer](https://github.com/massbug/naiwa-pointer/blob/main/docs/releasing.md) 相同的格式。更新证书时请同步更新签名指纹。组织密钥授权选中的仓库，环境规则只约束显式使用该环境的任务。请限制仓库写入权限，评审工作流改动，避免让不受信任的代码接触组织凭据。参见 [GitHub 密钥使用说明](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets)、[Apple 公证指南](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution) 和 [Godot 在 macOS 上运行导出程序](https://docs.godotengine.org/en/stable/tutorials/export/running_on_macos.html)。
 
+## 复用 M3 着色器库
+
+通用版和 M3 版使用同一份已验证的 Apple9 预编译库。第一次把 XZ 归档转换成 Godot 所需的记录，后续构建先核对原始归档和转换结果的固定 SHA-256，再直接使用转换后的数据。日志中的 `Metal cache hit` 表示本次省去了解压与转码。两版都重新导出游戏数据、签名、校验。通用版仍按设备与系统选择是否加载 Apple9 库。打包过程中无需启动游戏。
+
+本地缓存位于 `.godot/naiwa-shaders/metal`，CI 按预编译库与打包脚本的摘要复用。文件缺失或损坏时从受信任的 XZ 重新转换。若压缩器生成了不同的有效字节，打包会使用当次验证过的转码结果，跳过缓存发布。以下命令使用全新的构建缓存，第二轮保留同一目录。
+
+```sh
+work=$(mktemp -d)
+export NAIWA_SHADER_CACHE="$work/cache"
+time production/macos/build "$work/cold"
+time production/macos/build "$work/warm"
+diff "$work/cold/build.json" "$work/warm/build.json"
+```
+
+转换缓存只跟随固定库，游戏中新添的着色器仍由 Godot 按需编译。变更材质、动态着色器或首启路径时请用上方离屏测试检查新编译的组数，按需重新制作 M3 库。删除转码缓存不会扩充预编译覆盖范围。
+
 ## 重新制作 M3 着色器包
 
 按[制作说明](../README.md)在目标设备上记录场景实际使用的变体，并使用 Xcode 的 Metal 工具链生成、验证新的应用。确认不同赛道、镜头和画质档位无错误后，运行下列命令将其中的 GPU 库压缩为可复用的构建素材。
@@ -103,6 +128,6 @@ python3 -B production/macos/inspect_dmg.py "$ARTIFACT" "$DESTINATION" --commit "
 python3 -B production/macos/metal_profile.py "$M3_APP" --freeze "$NEW_PROFILE"
 ```
 
-压缩包只含已验证的 Metal 记录，不含游戏存档、用户目录或项目脚本。生成过程逐组验证解压后的字节与实测版本相同。更新归档时同步更新脚本里的摘要和实测条目数。升级引擎、GPU 或 Metal 目标版本后需重新采集。
+压缩包只含已验证的 Metal 记录，不含游戏存档、用户目录或项目脚本。生成过程逐组验证解压后的字节与实测版本相同。更新归档时同步更新脚本里的 `PROFILE_HASH`、`PREPARED_HASH` 和实测条目数。升级引擎、GPU 或 Metal 目标版本后需重新采集。
 
 安装盘的布局和打包工具改编自 [naiwa-pointer 的 MIT 授权工具](https://github.com/massbug/naiwa-pointer/tree/2ae24324d25fac88c13d7b44e53a10748765e96a/scripts/ci)，授权文本见 [LICENSE.pointer](LICENSE.pointer)。背景图由游戏内五车阵容实拍生成，更新后可在根目录运行 `swift production/macos/installer.swift`。

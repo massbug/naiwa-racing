@@ -54,8 +54,19 @@ func run():
        var target:Rect2=pad._zones[other]
        var gap=center.distance_to(target.get_center())-(box.size.x+target.size.x)*.5
        assert(gap>=(19. if "stick" in [key,other] else 14.))
+       if key=="nitro" and other in ["skill","alt"]:
+        assert(gap>=48.) # Leave room for the tutorial ring even on the small preset.
      count+=1
  pad.current=2
+ # The large preset must still clear the two-line relay panel.
+ var leg=Race.Relay.new()
+ leg.load_from(ConfigFile.new(),2,false,1617)
+ leg.kept=Race.Relay.MINT
+ race.setup(2,false,true,1617,-1,-1,leg)
+ pad.button_size=2
+ pad._layout(Rect2(0,0,1600,900))
+ assert(pad._zones.skill.position.y>=292.)
+ race.setup(2,false,false)
  pad.button_size=1
  pad.auto_throttle=true
  pad._compute_layout()

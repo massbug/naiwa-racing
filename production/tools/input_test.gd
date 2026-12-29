@@ -63,11 +63,15 @@ func drive_icon(button:String):
   return active and (button!="boost" or not game._input_state().nitro)
  return false
 
-func open_game():
+func open_game(mute_on_load:=false):
  var err=change_scene_to_file("res://launch.tscn")
  expect(err==OK,"loaded launch.tscn")
  for t in 900:
   await process_frame
+  if mute_on_load and current_scene and current_scene.name=="Launch":
+   # Saving a preference on the loading screen must not bypass onboarding.
+   await tap(KEY_M)
+   mute_on_load=false
   if current_scene and current_scene.name=="NaiwaRacing":
    game=current_scene
    # Desktop focus is asynchronous in an off-screen window. Test the same
@@ -78,10 +82,15 @@ func open_game():
  return false
 
 func run():
- if not await open_game():
+ if not await open_game(true):
   push_error("Menu load failed")
   quit(2)
   return
+ expect(game.muted and game.state=="race" and game.game.solo and game.tutorial!=null and game.tutorial.step==0,"First boot starts solo tutorial even after muting on load")
+ expect(await click("skip_tutorial") and game.tutorial==null and game.state=="menu","Skip tutorial from the HUD")
+ var saved:=ConfigFile.new()
+ expect(saved.load("user://rally.cfg")==OK and saved.get_value("game","tutorial_done",false),"Save tutorial dismissal immediately")
+ await tap(KEY_M)
  expect(game.state=="menu" and game.selected==2 and not game.woods and game.quality==1 and not game.testing,"first boot selects 奶蛙")
  expect(await click("events") and await click("course",1) and game.gui.stage=="events" and game.woods,"Choose track without dismissing selector")
  expect(await click("course",0) and await click("back") and game.gui.stage=="menu","Apply track choice")
@@ -140,6 +149,16 @@ func run():
  await tap(KEY_T)
  await tap(KEY_4)
  expect(game.solo and game.selected==0 and game.woods,"solo mouse on forest")
+ await tap(KEY_F2)
+ expect(game.tutorial!=null and game.state=="race","F2 replays the tutorial")
+ await tap(KEY_P)
+ expect(game.dialog=="pause","Pause tutorial")
+ await tap(KEY_P)
+ expect(game.dialog=="" and game.tutorial!=null,"Resume tutorial")
+ await tap(KEY_BACKSPACE)
+ expect(game.state=="race" and game.tutorial!=null and game.tutorial.step==0,"Retry stays in tutorial")
+ await tap(KEY_ESCAPE)
+ expect(game.tutorial==null and game.state=="menu" and game.solo and game.selected==0 and game.woods,"Esc restores the previous garage selection")
  await tap(KEY_ENTER)
  expect(game.state=="race" and game.camera.mode==2 and game.game.solo and game.game.forest,"forest cockpit and time trial")
  await key(KEY_W,true)
@@ -198,6 +217,7 @@ func run():
   push_error("Menu reload failed")
   quit(2)
   return
+ expect(game.state=="menu" and game.tutorial==null and game.cfg.get_value("game","tutorial_done",false),"Skip persists across launches")
  expect(game.muted and game.quality==2 and game.selected==0,"read back saved preferences and selected driver")
  expect(game.sound.levels.value[3]==25 and game.sound.levels.value[0]==80,"individual gains survive reload")
  await tap(KEY_SPACE)

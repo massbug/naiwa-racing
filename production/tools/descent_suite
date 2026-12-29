@@ -37,6 +37,11 @@ run_descent_check "$tools/sight_test.gd" 'Sight checks failures 0' --quit-after 
 NAIWA_TOUCH=1 run_descent_check "$tools/touch_test.gd" 'Touch checks passed' --quit-after 120
 NAIWA_TOUCH=1 run_descent_check "$tools/mobile_test.gd" 'PASS mobile power' --max-fps 60 --quit-after 2300
 run_descent_check "$PWD/ui/authoring/bankcheck.gd" 'Bank failures 0' --quit-after 4
+for touch in 0 1; do
+  export HOME="$profiles/tutorial-$touch" CFFIXED_USER_HOME="$profiles/tutorial-$touch" NAIWA_TEST_HOME="$profiles/tutorial-$touch"
+  mkdir -p "$HOME/Library/Application Support" "$HOME/Library/Logs"
+  NAIWA_TOUCH=$touch run_descent_check "$tools/tutorial_test.gd" 'Tutorial failures=0' --max-fps 60 --quit-after 3500
+done
 mkdir -p "$profiles/input/Library/Application Support" "$profiles/input/Library/Logs"
 export HOME="$profiles/input" CFFIXED_USER_HOME="$profiles/input" NAIWA_TEST_HOME="$profiles/input"
 run_descent_check "$tools/input_test.gd" 'Failures: 0' --max-fps 60 --quit-after 2400

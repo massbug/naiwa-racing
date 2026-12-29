@@ -46,6 +46,11 @@ func run():
  game=current_scene
  pad=game.touch
  assert(pad.enabled)
+ if game.tutorial!=null:
+  game.testing=true
+  game.command("skip_tutorial")
+  game.testing=false
+  assert(game.state=="menu" and game.tutorial==null)
  var music=ThemePlayer.new()
  root.add_child(music)
  music.start(false,1.)

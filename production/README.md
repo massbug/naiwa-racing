@@ -200,7 +200,29 @@ python3 production/delivery/startup.py "$WORK/start-before" "$WORK/start-standar
 
 植被分区长度 24 米，每前进 4 米跨过一组 LOD 判断边界。Godot 4.7.2 的 [RD MeshStorage](https://github.com/godotengine/godot/blob/4.7.2-stable/servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp#L1666-L1757) 在更换网格时可读取整个实例缓冲区。grove.gd 与 benches.gd 先对刚分配的空 MultiMesh 访问一次变换，再批量写入数据，借助当前引擎的 CPU 实例缓存计算包围盒。要复核此行为，请把相邻记录中 round(s / 4) 变化的样本与其余样本分开比较。当前实现依赖此版本的引擎细节，更换引擎后需要重测。交付目录的「核验/缓存复核」附有同样画质与里程下的样段数据、补丁和复算脚本。
 
-### M3 的可选预编译
+### 桌面启动与着色器预编译
+
+Mac 的双版本打包、库匹配和离屏启动对照测试见 [macOS 制作说明](macos/README.md#安装版本)。`production/tools/mac_build` 单独导出的通用版也默认携带按设备加载的 Apple9 库。需要采集新库时先用 `NAIWA_PRECOMPILE=0` 导出空白基线，避免只采集到缺失的变体。
+
+桌面打包默认在 `.godot/naiwa-shaders/` 保存经过校验的着色器数据。用 `NAIWA_SHADER_CACHE` 可指定单独的缓存根目录，首次测量时指定一个新目录，第二次沿用该目录。构建仍会导出最新游戏数据并校验成品，缓存中不保存游戏包、存档和设备专属的管线缓存。CI 的资源导入缓存与着色器缓存互相独立。
+
+Windows 流程先用 Linux 无图形导出基础包，再在 Windows 上装配 DXIL。可用 Windows Python 3.14 对新导出的基础包运行以下命令。每次执行都需要一份尚未装入 DXIL 的 PCK。
+
+```powershell
+python -B production/windows/bake.py 'build/NaiwaRacing.exe' --report startup.json
+```
+
+缓存键包含引擎代码和运行库、打包工具、导出后的项目设置、场景、材质、着色器、包含文件及可能动态生成材质的脚本。EXE 中的图标与版本资源不参与计算。少数纯界面、音效与玩法脚本列在 `bake.py` 的 `NON_RENDERING` 中。给它们添加渲染职责时需移出列表，源码缺失或出现渲染相关关键字时也会自动纳入缓存键。
+
+Godot 在全新机器上导出 `launch.tscn` 和 `rally.tscn` 时会重新生成场景内部 ID。计算缓存键和 `game_catalog_sha256` 时，仅对这两个场景的本地资源 ID 及节点 ID 做归一化。遇到未知格式时按原始数据计算。包内仍保留本次导出的场景，整包 `pack_sha256` 因此可能不同。对比相同源码的两次构建时，检查 `game_catalog_sha256` 和 `shader_sha256` 是否分别一致。核对某次构建的下载文件时，使用该次构建的 `pack_sha256`。
+
+未命中时，在未激活的独立桌面运行正式 EXE，从首次教学收集 DXIL，再用另一个空白存档复测。要求画质一致、场景缓存命中、未命中次数与新写入的场景缓存文件数都为零，才保存结果。命中时会验证归档、内容摘要、DXIL 容器、根签名与复测记录，再把着色器加入本次基础包，逐项校验原始文件。损坏时重新采集。构建报告保存在 `windows-startup`，`cache=hit` 时 `launches=0`，`prior_base` 仅保留上次基线数据供单独测试比较。Mac 交叉导出只生成 Windows 基础包。
+
+在 GitHub Actions 手动运行 Windows 构建时，勾选 `check_startup` 可在打包完成后用一台新虚拟机测试最终 ZIP。常规命中时不启动游戏。比较打包速度时记录 `export` 开始到 `build` 完成的时间，另列独立启动测试。
+
+在 GitHub Actions 手动运行 `Build Windows (headless)` 时勾选 `benchmark`，可以另用六台全新的 Windows 虚拟机分别启动基础包与解压后的最终 ZIP，每台仅启动一次。汇总步骤核对渲染器和画质，列出每组三次实测及中位数。`launch_to_visible_ms` 从创建进程计到教学画面完全显示时写出报告，排除解压和退出时间。`total_ms` 从引擎计时开始算到首个 3D 帧提交，`first_3d_ms` 只计该帧的耗时。测试禁用音频输出，在未激活的独立桌面上运行 D3D12。软件适配器的结果不能推算玩家显卡上的秒数。
+
+### 更新 M3 着色器库
 
 默认 mac_build 使用官方通用模板，关闭 Godot 内建的 shader_baker。本机验证中，4.7.2 的内建预烘焙曾产生不含有效阶段的着色器容器。项目将验证和缓存装配放在 [metal_catalog.py](tools/metal_catalog.py) 中，避免修改 Godot 可执行程序。此脚本只兼容标准版 4.7.2 的未加密 PCK v4。更换引擎版本时请先测试通用版。相关记录见 [Godot issue 124539](https://github.com/godotengine/godot/issues/124539)。
 

@@ -16,9 +16,10 @@ func run():
  for i in 900:
   await process_frame
   if current_scene and current_scene.name=="NaiwaRacing":
+   current_scene.testing=true
+   if current_scene.tutorial!=null:current_scene.command("skip_tutorial")
    for k in 15:await process_frame
    await save_image("menu")
-   current_scene.testing=true
    current_scene.command("mix")
    current_scene.command("mix_row",3)
    current_scene.command("mix_drop",3*101+55)
