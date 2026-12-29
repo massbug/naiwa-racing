@@ -77,14 +77,48 @@ def existing(version, commit, run):
     return draft
 
 
+def signed_source(version, run):
+    """Only the final upload may have failed. Require the original signing jobs."""
+    source = api("actions/runs/" + run)
+    require(source["head_branch"] == "main" and source["path"] == ".github/workflows/macos.yml"
+            and source["event"] == "workflow_dispatch" and source["conclusion"] == "failure"
+            and source["display_title"].endswith(" · release · " + version), "Wrong original release")
+    jobs = api("actions/runs/" + run + "/jobs?per_page=100")["jobs"]
+    required = {"Developer ID · m3", "Developer ID · universal",
+                "windows / Bake and verify startup shaders on Windows",
+                "android / Godot 4.7.2 · Android arm64 unsigned release",
+                "Godot 4.7.2 · test and export", "Stage draft for the locally signed Android package"}
+    require(required <= {j["name"] for j in jobs if j["conclusion"] == "success"}
+            and {j["name"] for j in jobs if j["conclusion"] not in ("skipped", "success")}
+            == {"Publish verified macOS, Windows and Android packages"}, "Incomplete signed build")
+    return source
+
+
+def publication_pin(version):
+    pin = json.loads((HERE / "approved-publication.json").read_text())
+    require(pin["version"] == version and re.fullmatch(r"[1-9]\d*", pin["run"])
+            and re.fullmatch(r"[1-9]\d*", pin["attempt"])
+            and all(re.fullmatch("[0-9a-f]{64}", pin[k]) for k in
+                    PRODUCTS + ("windows", "android", "game", "payload")), "Invalid publication pin")
+    source = signed_source(version, pin["run"])
+    require(source["head_sha"] == pin["commit"], "Unexpected build commit")
+    check_tag(version, pin["commit"], False)
+    draft = existing(version, pin["commit"], pin["run"])
+    require(draft and draft["id"] == pin["draft"], "Wrong draft for this build")
+    return pin
+
+
 def prepare(env):
     version, from_tag = parse_version(env["REQUESTED_VERSION"])
     mode = env["MODE"]
-    require(mode in ("build", "release", "verify", "repair"), "Unknown action")
+    require(mode in ("build", "release", "verify", "repair", "resume"), "Unknown action")
     if mode == "release":
         check_tag(version, env["GITHUB_SHA"], from_tag)
         existing(version, env["GITHUB_SHA"], env["GITHUB_RUN_ID"])
     with open(env["GITHUB_OUTPUT"], "a") as out:
+        if mode == "resume":
+            require(not from_tag, "Resume expects a release version")
+            print("pin=" + json.dumps(publication_pin(version), separators=(",", ":")), file=out)
         if mode == "repair":
             # No user-selected signing input. Pin both ZIPs and game digest
             # from a reviewed main-branch export before retrying packaging.
@@ -218,6 +252,11 @@ def signed_apk(version, commit, run, root, expected):
 
 def publish(env):
     version, commit, run = env["VERSION"], env["GITHUB_SHA"], env["GITHUB_RUN_ID"]
+    pin = publication_pin(version) if env.get("MODE") == "resume" else None
+    if pin:
+        commit, run = pin["commit"], pin["run"]
+        require(env["SOURCE_RUN"] == run and env["ATTEMPT"] == pin["attempt"], "Wrong source artifacts")
+        env = dict(env, GAME_SHA256=pin["game"], WINDOWS_SHA256=pin["windows"], ANDROID_PAYLOAD=pin["payload"])
     from_tag = env["FROM_TAG"] == "true"
     tag = "v" + version
     root = Path(env["RUNNER_TEMP"]) / "signed"
@@ -230,6 +269,10 @@ def publish(env):
     hashes[WINDOWS] = digest(files[WINDOWS])
     require(hashes[WINDOWS] == env["WINDOWS_SHA256"], "Windows archive mismatch")
     draft, hashes[ANDROID] = signed_apk(version, commit, run, root, env["ANDROID_PAYLOAD"])
+    if pin:
+        require(draft["id"] == pin["draft"] and hashes[ANDROID] == pin["android"]
+                and all(hashes[filename] == pin[p] for p, filename in zip(PRODUCTS, filenames())),
+                "Signed files differ from the approved publication")
     files[CHECKSUMS].write_bytes(sums(hashes).encode("ascii"))
     hashes[CHECKSUMS] = digest(files[CHECKSUMS])
     present = verify_remote(draft, hashes, partial=True)
@@ -238,7 +281,11 @@ def publish(env):
             gh("release", "upload", tag, "--repo", REPO, str(path))
     wait_for_draft(version, commit, run, draft["id"], hashes)
     check_tag(version, commit, from_tag)
-    gh("release", "edit", tag, "--repo", REPO, "--target", commit, "--draft=false", "--latest")
+    notes = []
+    if pin:
+        link = f'[发布验证记录]({permalink(env["GITHUB_RUN_ID"])})'
+        notes = ["--notes", link + "\n\n" + draft["body"]]
+    gh("release", "edit", tag, "--repo", REPO, "--target", commit, *notes, "--draft=false", "--latest")
     live = api("releases/tags/" + tag)
     require(live["id"] == draft["id"] and not live["draft"] and not live["prerelease"],
             "Published release does not match the draft")
@@ -259,7 +306,13 @@ def signing_source(version, body):
     require(meta["conclusion"] == "success" and meta["path"] == ".github/workflows/macos.yml"
             and meta["head_branch"] == "main", "Not a successful macOS signing run")
     expected = None
-    if " · repair · " in meta["display_title"]:
+    if " · resume · " in meta["display_title"]:
+        require(meta["display_title"].endswith(" · resume · " + version)
+                and len(runs) == 2 and runs[1] != run, "Missing or ambiguous original release")
+        run = runs[1]
+        meta = signed_source(version, run)
+        commit = meta["head_sha"]
+    elif " · repair · " in meta["display_title"]:
         require(meta["display_title"].endswith(" · repair · " + version)
                 and len(runs) == 2 and runs[1] != run, "Missing or ambiguous original export")
         source = api("actions/runs/" + runs[1])

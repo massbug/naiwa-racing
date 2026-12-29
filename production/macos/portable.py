@@ -54,8 +54,12 @@ def verify_android(path, expected):
     tools = max((p for p in sdk.iterdir() if re.fullmatch(r"\d+\.\d+\.\d+", p.name)),
                 key=lambda p: tuple(map(int, p.name.split("."))))
     certs = subprocess.check_output([tools / "apksigner", "verify", "--print-certs", path], text=True)
-    fingerprints = re.findall(r"(?m)^Signer #\d+ certificate SHA-256 digest: (\w+)$", certs)
-    if fingerprints != [CERTIFICATE]:
+    # Build Tools 37 switched from numbered signers to scheme labels. Newer
+    # versions also print the SDK range. Count every certificate before
+    # matching labels so an unfamiliar second signer cannot be ignored.
+    lines = [line for line in certs.splitlines() if "certificate SHA-256" in line]
+    signer = r"(?:Signer #1|V3\.0 Signer:(?: \(minSdkVersion=[0-9]+, maxSdkVersion=[0-9]+\))?)"
+    if len(lines) != 1 or not re.fullmatch(signer + " certificate SHA-256 digest: " + CERTIFICATE, lines[0]):
         raise ValueError("Wrong Android release signing certificate")
     if payload(path) != expected:
         raise ValueError("APK differs from the unsigned build in this run")

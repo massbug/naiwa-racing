@@ -180,6 +180,48 @@ class ReleaseTest(unittest.TestCase):
             r.publish(self.env)
         self.assertEqual(self.created, 1)
 
+    def test_resume_publishes_only_original_signed_files_and_tag(self):
+        self.prepare_release()
+        pin = dict(run="42", commit=self.env["GITHUB_SHA"], attempt="2", draft=1,
+                   game=self.env["GAME_SHA256"], payload="payload", windows=self.env["WINDOWS_SHA256"],
+                   android=r.sha256(b"android").hexdigest(), m3=r.sha256(b"m3").hexdigest(),
+                   universal=r.sha256(b"universal").hexdigest())
+        env = dict(self.env, GITHUB_RUN_ID="55", GITHUB_SHA="5" * 40, MODE="resume",
+                   SOURCE_RUN="42", ATTEMPT="2", WINDOWS_SHA256="", GAME_SHA256="", ANDROID_PAYLOAD="")
+        with patch.object(r, "publication_pin", return_value=pin), patch.object(r, "gh", wraps=self.cli) as gh:
+            with self.assertRaisesRegex(ValueError, "source artifacts"):
+                r.publish(dict(env, SOURCE_RUN="43"))
+            with patch.dict(pin, m3="f" * 64), self.assertRaisesRegex(ValueError, "Signed files"):
+                r.publish(env)
+            self.assertFalse(self.uploads)
+            (self.pair / r.ANDROID).unlink()
+            r.publish(env)
+            self.assertEqual(self.tag, pin["commit"])
+            edit = next(c.args for c in gh.call_args_list if c.args[1] == "edit")
+            notes = edit[edit.index("--notes") + 1]
+            self.assertLess(notes.index(r.permalink(55)), notes.index(r.permalink(42)))
+
+    def test_resume_audit_rejects_failed_signing(self):
+        self.tag = self.env["GITHUB_SHA"]
+        jobs = [dict(name=n, conclusion="success") for n in [
+            "Developer ID · m3", "Developer ID · universal",
+            "windows / Bake and verify startup shaders on Windows",
+            "android / Godot 4.7.2 · Android arm64 unsigned release",
+            "Godot 4.7.2 · test and export", "Stage draft for the locally signed Android package"]]
+        jobs.append(dict(name="Publish verified macOS, Windows and Android packages", conclusion="failure"))
+        common = dict(head_branch="main", path=".github/workflows/macos.yml", event="workflow_dispatch")
+        original = dict(common, head_sha=self.tag, display_title="奶家国度 · release · 2.1.0", conclusion="failure")
+        resume = dict(common, head_sha="5" * 40, display_title="奶家国度 · resume · 2.1.0", conclusion="success")
+        replies = {"actions/runs/55": resume, "actions/runs/42": original,
+                   "actions/runs/42/jobs?per_page=100": {"jobs": jobs}}
+        body = f"[发布]({r.permalink(55)}) [签名]({r.permalink(42)})"
+        with patch.object(r, "api", replies.__getitem__):
+            self.assertEqual(r.signing_source("2.1.0", body), ("42", original, self.tag, None))
+            with patch.dict(jobs[0], conclusion="failure"), self.assertRaises(ValueError):
+                r.signing_source("2.1.0", body)
+            with patch.dict(original, head_sha="7" * 40), self.assertRaises(ValueError):
+                r.signing_source("2.1.0", body)
+
     def test_delayed_draft_visibility(self):
         original = r.existing
         def delayed(*args):

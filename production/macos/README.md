@@ -6,7 +6,7 @@
 
 ## 发布新版本
 
-在 [跨平台发布工作流](https://github.com/massbug/naiwa-racing/actions/workflows/macos.yml) 选择 **Run workflow**，分支选择 `main`，填写版本号，例如 `2.1.0`。可选择以下四种模式。
+在 [跨平台发布工作流](https://github.com/massbug/naiwa-racing/actions/workflows/macos.yml) 选择 **Run workflow**，分支选择 `main`，填写版本号，例如 `2.1.1`。可选择以下五种模式。
 
 | 模式 | 结果 |
 | --- | --- |
@@ -14,6 +14,7 @@
 | `build` | 仅运行 macOS 测试和导出，保存临时签名的 ZIP |
 | `verify` | 只读复核指定正式版的标签、公开下载和校验值。在签名构件保留期间还会对比两份 Actions 原件及公证回执 |
 | `repair` | 用已核准的同一组导出文件重新制作安装盘并签名公证，仅生成构件，保留原草稿 |
+| `resume` | 仅在原构建与签名全部成功、发布步骤失败时，复核原件并发布原草稿 |
 
 也可在当前 `main` 顶端新建并推送形如 `v2.1.0` 的标签。[标签工作流](../../.github/workflows/macos-tag.yml) 验证目标后，在 `main` 上触发同一套发布流程。发布前会再次核对标签指向。两种方式任选其一。普通分支推送和拉取请求不会发布。工作流使用 GitHub 内置令牌创建标签时不会递归触发推送任务，详见 [GitHub 触发规则](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)。
 
@@ -32,6 +33,10 @@ gh release upload "v$VERSION" -R massbug/naiwa-racing NaiwaRacing-Android-arm64-
 ```
 
 `publish` 核对 Android 正式证书和签名前后每项文件内容、Windows 构建摘要、两个 Mac 包的来源、版本、公证记录和证书。五个附件在 GitHub 上的摘要全部匹配后才发布为 Latest。若签名未及时完成，可在上传后重跑同一次运行的失败任务。已有正式版和其他运行的草稿不会被覆盖。
+
+### 恢复中断的发布
+
+若只有发布脚本需要修复，核对原运行中两个签名任务的安装盘摘要、导出尝试编号、游戏与 Windows 摘要、Android 内容摘要及草稿 APK 摘要，再将这些值和原提交、运行、草稿编号写入 [approved-publication.json](approved-publication.json)。从 `main` 运行 `resume`。它会复核四个安装包、证书、公证回执和草稿归属，沿用原游戏提交作为版本标签。发布页同时链接发布验证和原始签名运行。此模式不重新构建或签名。
 
 ### 恢复中断的签名
 

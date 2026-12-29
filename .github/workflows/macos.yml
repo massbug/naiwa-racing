@@ -8,9 +8,9 @@ on:
         type: string
         required: true
       mode:
-        description: 'Publish, build macOS, verify, or repair signing of a pinned export'
+        description: 'Publish, build macOS, verify, repair signing, or resume a pinned publication'
         type: choice
-        options: [release, build, verify, repair]
+        options: [release, build, verify, repair, resume]
         default: release
         required: true
 
@@ -22,13 +22,16 @@ env:
   GIT_HTTP_LOW_SPEED_TIME: 40
 
 concurrency:
-  group: milky-rally-macos-${{ inputs.mode }}
+  group: milky-rally-macos-${{ inputs.mode == 'resume' && 'release' || inputs.mode }}
   cancel-in-progress: false
 
 jobs:
   prepare:
     name: Validate the version and source
     if: github.repository == 'massbug/naiwa-racing' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -42,7 +45,7 @@ jobs:
           sparse-checkout: production/macos
           persist-credentials: false
       - name: Exercise release and recovery paths
-        run: python3 -B -m unittest discover -s production/macos -p 'test_release.py' -v
+        run: python3 -B -m unittest discover -s production/macos -p 'test_release*.py' -v
       - id: version
         env:
           REQUESTED_VERSION: ${{ inputs.version }}
@@ -251,33 +254,48 @@ jobs:
   publish:
     name: Publish verified macOS, Windows and Android packages
     needs: [prepare, build, sign, windows, android, draft]
-    if: inputs.mode == 'release' && github.ref == 'refs/heads/main' && github.repository == 'massbug/naiwa-racing'
+    if: >-
+      !cancelled() && needs.prepare.result == 'success' &&
+      github.ref == 'refs/heads/main' && github.repository == 'massbug/naiwa-racing' &&
+      ((inputs.mode == 'release' && needs.build.result == 'success' && needs.sign.result == 'success' &&
+        needs.windows.result == 'success' && needs.android.result == 'success' && needs.draft.result == 'success') ||
+       (inputs.mode == 'resume' && needs.prepare.outputs.pin != ''))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
       contents: write
+      actions: read
+    env:
+      SOURCE_RUN: ${{ fromJSON(needs.prepare.outputs.pin || '{}').run || github.run_id }}
+      ATTEMPT: ${{ needs.build.outputs.build_attempt || fromJSON(needs.prepare.outputs.pin || '{}').attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: 5
         with:
           sparse-checkout: production/macos
           persist-credentials: false
-      - name: Fetch M3 installer from this run
+      - name: Fetch M3 installer
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: NaiwaRacing-macOS-m3-${{ needs.build.outputs.build_attempt }}
+          name: NaiwaRacing-macOS-m3-${{ env.ATTEMPT }}
+          github-token: ${{ github.token }}
+          run-id: ${{ env.SOURCE_RUN }}
           path: ${{ runner.temp }}/signed/m3
           digest-mismatch: error
-      - name: Fetch universal installer from this run
+      - name: Fetch universal installer
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: NaiwaRacing-macOS-universal-${{ needs.build.outputs.build_attempt }}
+          name: NaiwaRacing-macOS-universal-${{ env.ATTEMPT }}
+          github-token: ${{ github.token }}
+          run-id: ${{ env.SOURCE_RUN }}
           path: ${{ runner.temp }}/signed/universal
           digest-mismatch: error
-      - name: Fetch the Windows archive from this run
+      - name: Fetch the Windows archive
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: NaiwaRacing-Windows-x86_64-${{ needs.prepare.outputs.version }}
+          github-token: ${{ github.token }}
+          run-id: ${{ env.SOURCE_RUN }}
           path: ${{ runner.temp }}/signed
           digest-mismatch: error
       - name: Verify receipts, Windows archive, signed Android payload and public hashes
@@ -285,6 +303,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.prepare.outputs.version }}
           FROM_TAG: ${{ needs.prepare.outputs.from_tag }}
+          MODE: ${{ inputs.mode }}
           GAME_SHA256: ${{ needs.build.outputs.game }}
           WINDOWS_SHA256: ${{ needs.windows.outputs.digest }}
           ANDROID_PAYLOAD: ${{ needs.android.outputs.digest }}
