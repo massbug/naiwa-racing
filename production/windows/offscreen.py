@@ -7,6 +7,7 @@ import ctypes as ct
 from ctypes import wintypes as w
 import os
 import subprocess
+import time
 import uuid
 
 
@@ -51,6 +52,7 @@ def run(args, env, timeout):
         block = ct.create_unicode_buffer("".join(
             f"{k}={v}\0" for k, v in sorted(env.items(), key=lambda x: x[0].upper())))
         flags = subprocess.CREATE_NO_WINDOW | 0x400  # CREATE_UNICODE_ENVIRONMENT
+        started_ns = time.time_ns()
         if not kernel.CreateProcessW(str(args[0]), command, None, None, False, flags,
                                      block, str(args[0].parent), ct.byref(info), ct.byref(proc)):
             raise ct.WinError(ct.get_last_error())
@@ -67,6 +69,7 @@ def run(args, env, timeout):
             raise ct.WinError(ct.get_last_error())
         if code.value:
             raise subprocess.CalledProcessError(code.value, args)
+        return started_ns
     finally:
         if proc.process:
             kernel.CloseHandle(proc.process)

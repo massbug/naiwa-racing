@@ -16,6 +16,10 @@ on:
         type: string
         default: '2.1.0'
         required: true
+      benchmark:
+        description: 'Compare the base export and final ZIP on six fresh Windows hosts'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -132,3 +136,72 @@ jobs:
           overwrite: true
           compression-level: 0
           retention-days: 14
+
+  cold-start:
+    name: Cold start · ${{ matrix.kind }} · ${{ matrix.sample }}
+    if: ${{ inputs.benchmark }}
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [base, baked]
+        sample: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            production/windows
+            production/tools
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-startup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ matrix.kind == 'base' && 'windows-base-untuned' || format('NaiwaRacing-Windows-x86_64-{0}', inputs.version) }}
+          path: ${{ runner.temp }}/sample
+      - name: Launch this artifact once on a private desktop
+        shell: pwsh
+        env:
+          EXPECTED_DIGEST: ${{ needs.build.outputs.digest }}
+          KIND: ${{ matrix.kind }}
+        run: |
+          $dir = "$env:RUNNER_TEMP/sample"
+          if ($env:KIND -eq 'baked') {
+            $zip = "$dir/NaiwaRacing-Windows-x86_64.zip"
+            if ((Get-FileHash -Algorithm SHA256 $zip).Hash -ne $env:EXPECTED_DIGEST) { throw "ZIP checksum mismatch" }
+            7z x $zip "-o$dir"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $dir = "$dir/NaiwaRacing-Windows"
+          }
+          $py = (Get-Item "$env:RUNNER_TOOL_CACHE/Python/3.14.*/x64/python.exe" | Select-Object -First 1).FullName
+          if (!$py) { throw "Python 3.14 is required." }
+          & $py -B -u -X utf8 production/windows/bake.py "$dir/NaiwaRacing.exe" --measure $env:KIND --reference startup.json --report sample.json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-Content sample.json | ForEach-Object { "    $_" } >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cold-${{ matrix.kind }}-${{ matrix.sample }}
+          path: sample.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  compare:
+    name: Compare first launches
+    needs: cold-start
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: production/windows
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: cold-*
+          path: samples
+      - run: python3 -B production/windows/summary.py samples | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash

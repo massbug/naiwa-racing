@@ -4,10 +4,17 @@ import json
 from pathlib import Path
 import struct
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
+import zlib
 
 import bake
+import summary
+
+
+def container(tag):
+    return struct.pack("<4s16x4I4sI", b"DXBC", 1, 172, 1, 36, tag, 128) + bytes(128)
 
 
 def shader(compressed=False):
@@ -18,13 +25,15 @@ def shader(compressed=False):
     struct.pack_into("<I", header, 60, 2)
     struct.pack_into("<II", header, 72, 1, 3)
     header += b"abc\0" + struct.pack("<II", 0, 1) + bytes(44 + 40 + 4)
-    raw = b"DXBC" + bytes(128) + b"DXIL"
+    raw = container(b"DXIL")
     code = raw
     if compressed:
         from compression import zstd
         code = zstd.compress(raw)
     header += struct.pack("<4I", 0, len(code), int(compressed), len(raw))
-    return header + code + bytes(-len(code) % 4) + struct.pack("<II", 4, 0) + b"DXBC"
+    signature = container(b"RTS0")
+    return (header + code + bytes(-len(code) % 4)
+            + struct.pack("<II", len(signature), zlib.crc32(signature)) + signature)
 
 
 def group():
@@ -47,6 +56,7 @@ class BakingTests(unittest.TestCase):
         self.original = self.pack.read_bytes()
 
     def render(self, args, env, timeout):
+        started = time.time_ns()
         self.assertNotIn("--headless", args)
         self.assertNotIn("--main-pack", args)
         self.assertEqual(Path(args[0]).read_bytes(), self.exe.read_bytes())
@@ -65,14 +75,16 @@ class BakingTests(unittest.TestCase):
             (folder / "pipeline.bin").write_bytes(b"adapter-specific data")
             log.write_text("")
         else:
-            self.assertEqual(self.original, self.pack.read_bytes())
             self.assertNotEqual(Path(args[0]).with_suffix(".pck").read_bytes(), self.original)
             log.write_text(f"Loading cache for shader {bake.SCENE}, variant 1")
+        return started
 
     def test_only_verified_dxil_is_added(self):
         with patch.object(bake.offscreen, "run", self.render):
             report = bake.bake(self.exe)
         self.assertEqual((1, 1), (report["groups"], report["variants"]))
+        self.assertEqual(report["base"]["scene_cache_writes"], 1)
+        self.assertEqual(report["baked"]["scene_cache_writes"], 0)
         entries, _, _ = bake.catalog(self.pack)
         self.assertEqual(len(entries), 2)
         with self.pack.open("rb") as stream:
@@ -82,8 +94,9 @@ class BakingTests(unittest.TestCase):
 
     def test_no_cache_hit_keeps_original(self):
         def miss(args, env, timeout):
-            self.render(args, env, timeout)
+            started = self.render(args, env, timeout)
             Path(args[args.index("--log-file") + 1]).write_text("")
+            return started
         with patch.object(bake.offscreen, "run", miss):
             with self.assertRaisesRegex(ValueError, "did not load"):
                 bake.bake(self.exe)
@@ -91,9 +104,10 @@ class BakingTests(unittest.TestCase):
 
     def test_dummy_renderer_stops_before_packaging(self):
         def dummy(args, env, timeout):
-            self.render(args, env, timeout)
+            started = self.render(args, env, timeout)
             result = Path(env["NAIWA_STARTUP"])
             result.write_text(result.read_text().replace("d3d12", "dummy"))
+            return started
         with patch.object(bake.offscreen, "run", dummy):
             with self.assertRaisesRegex(ValueError, "D3D12 startup failed"):
                 bake.bake(self.exe)
@@ -102,9 +116,46 @@ class BakingTests(unittest.TestCase):
     def test_malformed_nonempty_variant_rejected(self):
         empty = shader()
         struct.pack_into("<I", empty, 16, 0)
-        for blob in [empty, shader()[:-1], shader().replace(b"DXIL", b"MTLB")]:
+        for blob in [empty, shader()[:-1], shader().replace(b"DXIL", b"MTLB"),
+                     shader()[:-1] + b"!", shader().replace(b"DXBC", b"D123")]:
             with self.assertRaises(ValueError):
                 bake.valid(blob)
+
+    def test_process_local_reads_do_not_count_as_baked(self):
+        data = dict(gpu="test", resolution="(1440, 810)", taa=True, scale=1,
+                    scene_cache_reads=4, scene_cache_writes=10)
+        with self.assertRaisesRegex(ValueError, "did not load"):
+            bake.verify_hits(data, data)
+
+    def test_cold_launch_leaves_packs_untouched(self):
+        path = self.exe.parent / "startup.json"
+        with patch.object(bake.offscreen, "run", self.render):
+            report = bake.bake(self.exe)
+            path.write_text(json.dumps(report))
+            packed = self.pack.read_bytes()
+            self.assertEqual(bake.measure(self.exe, "baked", path)["scene_cache_writes"], 0)
+            self.assertEqual(self.pack.read_bytes(), packed)
+            self.pack.write_bytes(self.original)
+            self.assertEqual(bake.measure(self.exe, "base", path)["scene_cache_writes"], 1)
+            self.assertEqual(self.pack.read_bytes(), self.original)
+
+    def test_comparison_requires_matching_settings_and_fewer_writes(self):
+        root = self.exe.parent
+        with patch.object(bake.offscreen, "run", self.render):
+            result = bake.bake(self.exe)
+        for kind in ("base", "baked"):
+            for i in range(1, 4):
+                folder = root / f"cold-{kind}-{i}"
+                folder.mkdir()
+                row = dict(result[kind], launch_to_visible_ms=70+i)
+                (folder / "sample.json").write_text(json.dumps(row))
+        with patch("builtins.print") as output:
+            summary.summarize(root)
+            self.assertTrue(any("72 | 72 |" in str(call) for call in output.call_args_list))
+        for change in (dict(taa=False), dict(scene_cache_writes=1), dict(launch_to_visible_ms=0)):
+            (folder / "sample.json").write_text(json.dumps(row | change))
+            with self.assertRaises(ValueError):
+                summary.summarize(root)
 
     @unittest.skipUnless(bake.sys.version_info >= (3, 14), "Zstandard stdlib")
     def test_zstd(self):
