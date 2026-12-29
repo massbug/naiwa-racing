@@ -132,6 +132,19 @@ jobs:
         run: production/macos/build "$RUNNER_TEMP/build" import
       - name: Test races and audio
         run: production/macos/build "$RUNNER_TEMP/build" test
+      - name: Test the Metal profile cache
+        run: python3 -B -m unittest discover -s production/macos -p 'test_metal_profile.py' -v
+      # This contains only the transcoded, pinned Apple9 profile. The two
+      # game packs are exported, assembled, signed and verified on every run.
+      - name: Identify the pinned Apple9 profile and packer
+        id: profile
+        run: echo "key=metal-apple9-${{ runner.arch }}-${{ hashFiles('production/macos/godot-4.7.2-apple9.tar.xz', 'production/macos/metal_profile.py', 'production/tools/metal_catalog.py') }}" >> "$GITHUB_OUTPUT"
+      - name: Restore prepared Apple9 shader records
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .godot/naiwa-shaders/metal
+          key: ${{ steps.profile.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.profile.outputs.key }}-
       - name: Export and compare universal and M3 builds
         id: seal
         env:
@@ -146,6 +159,11 @@ jobs:
           echo "game=$(python3 -c 'import json;print(json.load(open("build.json"))[0]["game_sha256"])')" >> "$GITHUB_OUTPUT"
           echo "Source commit \`$GITHUB_SHA\`" >> "$GITHUB_STEP_SUMMARY"
           shasum -a 256 universal.zip m3.zip >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.seal.outputs.save_metal == 'yes'
+        with:
+          path: .godot/naiwa-shaders/metal
+          key: ${{ steps.profile.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: export-universal-${{ github.run_attempt }}

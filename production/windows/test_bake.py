@@ -140,6 +140,30 @@ class BakingTests(unittest.TestCase):
         self.assertFalse(cache.exists())
         self.assertEqual(self.pack.read_bytes(), self.original)
 
+    def test_resource_stamp_ignored_but_engine_code_matters(self):
+        def stamp(text, version):
+            data = bytearray(176)
+            data[:2] = b"MZ"
+            struct.pack_into("<I", data, 60, 64)
+            struct.pack_into("<4sHH", data, 64, b"PE\0\0", 0x8664, 2)
+            struct.pack_into("<8s4I", data, 88, b".text", 4, 4096, 4, 176)
+            struct.pack_into("<8s4I", data, 128, b".rsrc", 4, 8192, 4, 180)
+            self.exe.write_bytes(data + text + version)
+            return bake.cache_key(self.exe)
+        key = stamp(b"code", b"v1.0")
+        self.assertEqual(key, stamp(b"code", b"v2.0"))
+        self.assertNotEqual(key, stamp(b"edit", b"v2.0"))
+
+    def test_scene_and_dynamic_materials_invalidate_the_key(self):
+        def fingerprint(name, contents):
+            entry = (112, len(contents), hashlib.md5(contents).digest())
+            with patch.object(bake, "catalog", return_value=({name: entry}, 112, 128)):
+                return bake.cache_key(self.exe)
+        for name in ["ui/effects.gdc", "project.binary", "vehicle.scn",
+                     ".godot/imported/shutter.res", "lighting.gdshaderinc", "pine.gdshader"]:
+            self.assertNotEqual(fingerprint(name, b"old"), fingerprint(name, b"new"))
+        self.assertEqual(fingerprint("vroom.sample", b"old"), fingerprint("vroom.sample", b"new"))
+
     def test_dummy_renderer_stops_before_packaging(self):
         def dummy(args, env, timeout):
             started = self.render(args, env, timeout)
@@ -161,7 +185,7 @@ class BakingTests(unittest.TestCase):
 
     def test_process_local_reads_do_not_count_as_baked(self):
         data = dict(gpu="test", resolution="(1440, 810)", taa=True, scale=1,
-                    scene_cache_reads=4, scene_cache_writes=10)
+                    scene_cache_reads=4, scene_cache_writes=10, scene_cache_misses=10)
         with self.assertRaisesRegex(ValueError, "did not load"):
             bake.verify_hits(data, data)
 

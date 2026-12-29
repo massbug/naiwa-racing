@@ -8,7 +8,7 @@ output=${1:-"$PWD/dist/奶家国度.app"}
 [[ "$output" = *.app && -f "$PWD/rally.tscn" && -x "$godot" ]]
 mkdir -p "${output:h}"
 "$godot" --headless --path "$PWD" --import
-"$godot" --path "$PWD" --position 3500,4100 --audio-driver Dummy --export-release macOS "$output"
+"$godot" --headless --path "$PWD" --audio-driver Dummy --export-release macOS "$output"
 info="$output/Contents/Info.plist"
 test -e "$info"
 # Preserve the project name used by user:// and the executable/PCK pair.
@@ -28,6 +28,8 @@ if [[ -n ${NAIWA_CATALOG:-} ]];then
   fi
   python3 production/tools/metal_catalog.py "$packs[1]" "${metal_flags[@]}"
   python3 production/tools/metal_catalog.py "$packs[1]" --check
+elif [[ ${NAIWA_PRECOMPILE:-1} == 1 ]];then
+  python3 -B production/macos/metal_profile.py "$output" --portable-only
 fi
 codesign --force --sign - --timestamp=none "$output"
 codesign --verify --deep --strict --verbose=2 "$output"

@@ -26,6 +26,8 @@ NAME = re.compile(r"[a-zA-Z0-9_]+/[0-9a-f]{64}/[0-9a-f]{40}\.d3d12\.cache")
 SCENE = "SceneForwardClusteredShaderRD"
 CACHE = Path("Godot/app_userdata/奶蛙飞车/shader_cache")
 DEFAULT_CACHE = Path(__file__).resolve().parents[2] / ".godot/naiwa-shaders"
+NON_RENDERING = {"runtime/records.gdc", "race/handling.gdc", "ui/dashboard.gdc",
+                 "ui/paddock.gdc", "ui/pit_stop.gdc", "ui/sound_bank.gdc"}
 
 
 def digest(path):
@@ -36,12 +38,46 @@ def digest(path):
     return result.hexdigest()
 
 
+def template_digest(exe):
+    # Godot rewrites the PE resource section, checksum and file offsets to
+    # stamp the icon and version. Hash the actual engine sections instead.
+    try:
+        with exe.open("rb") as stream:
+            header = stream.read(64)
+            ensure(header[:2] == b"MZ")
+            stream.seek(at(header, 60))
+            coff = stream.read(24)
+            ensure(coff[:6] == b"PE\0\0\x64\x86")  # AMD64
+            count, optional = struct.unpack_from("<H12xH", coff, 6)
+            ensure(1 <= count <= 96)
+            stream.seek(optional, 1)
+            table = stream.read(40 * count)
+            result = hashlib.sha256(coff[:6])
+            has_code = False
+            for offset in range(0, 40 * count, 40):
+                name, virtual_size, size, pos = struct.unpack_from("<8sI4xII", table, offset)
+                if name.rstrip(b"\0") == b".rsrc":
+                    continue
+                ensure(size <= 256 * 1024 * 1024)
+                stream.seek(pos)
+                content = stream.read(size)
+                ensure(len(content) == size)
+                has_code |= name.rstrip(b"\0") == b".text" and size > 0
+                result.update(struct.pack("<8s2I", name, virtual_size, size))
+                result.update(content)
+            ensure(has_code)
+            return result.digest()
+    except (ValueError, struct.error):
+        return bytes.fromhex(digest(exe))
+
+
 def cache_key(exe):
     # The exported PCK already contains the configured project, all imported
     # materials, includes, scene data and compiled scripts. Never key only on
     # *.gdshader: this game also creates shaders and materials from GDScript.
     key = hashlib.sha256(b"naiwa-dxil-v1/forward_plus/x86_64")
-    runtime = [exe, *exe.parent.glob("*.dll"), *(exe.parent / "x86_64").glob("*.dll")]
+    key.update(template_digest(exe))
+    runtime = [*exe.parent.glob("*.dll"), *(exe.parent / "x86_64").glob("*.dll")]
     for path in sorted(runtime):
         key.update(path.relative_to(exe.parent).as_posix().encode() + b"\0")
         key.update(bytes.fromhex(digest(path)))
@@ -52,11 +88,14 @@ def cache_key(exe):
         ensure(not name.startswith(DIRECTORY), "Expected a fresh, unbaked export")
         if name.endswith((".oggvorbisstr", ".sample", ".wav.import", ".ogg.import")):
             continue
-        # Audited pure score/input and canvas text/layout scripts. If adding
-        # materials or changing render paths in one, remove it from this list.
-        if name in {"runtime/records.gdc", "race/handling.gdc", "ui/dashboard.gdc",
-                    "ui/paddock.gdc", "ui/pit_stop.gdc", "ui/sound_bank.gdc"}:
-            continue
+        if name in NON_RENDERING:
+            # Reclassify these pure gameplay/layout scripts if they start
+            # controlling materials. Missing source is a conservative miss.
+            source = Path(__file__).resolve().parents[2] / name[:-1]
+            if source.is_file() and not re.search(
+                    r"shader|material|rendering|viewport|compositor|mesh|particles|\.t?res\b|\.t?scn\b",
+                    source.read_text(encoding="utf-8"), re.I):
+                continue
         key.update(name.encode() + b"\0" + struct.pack("<Q", length) + checksum)
     return key.hexdigest()
 
@@ -97,7 +136,10 @@ def valid(shader):
         data = shader[offset + 16:offset + 16 + size]
         if flags:
             from compression import zstd  # Windows runner uses Python 3.14.
-            data = zstd.decompress(data)
+            try:
+                data = zstd.decompress(data)
+            except zstd.ZstdError as error:
+                raise ValueError("Invalid compressed DXIL") from error
         ensure(len(data) == raw_size, "Invalid DirectX shader length")
         check_container(data, b"DXIL")
         offset += 16 + pad(size)
@@ -163,8 +205,8 @@ def verify_hits(before, after):
            "Adapter or rendering settings changed between startup runs")
     # A shader compiled earlier in this very process can also log a cache
     # hit. Check the number of regenerated scene files in each fresh profile.
-    ensure(after["scene_cache_reads"] > 0 and
-           after["scene_cache_writes"] < before["scene_cache_writes"],
+    ensure(after["scene_cache_reads"] > 0 and before["scene_cache_writes"] > 0 and
+           after["scene_cache_writes"] == after["scene_cache_misses"] == 0,
            f"Fresh profile did not load baked Forward+ shaders: {after}")
 
 

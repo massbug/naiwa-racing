@@ -52,9 +52,9 @@ if [[ -n "${RELEASE_VERSION:-}" ]]; then
   /usr/bin/plutil -replace CFBundleShortVersionString -string "$RELEASE_VERSION" "$plain/Contents/Info.plist"
   /usr/bin/plutil -replace CFBundleVersion -string "$RELEASE_VERSION" "$plain/Contents/Info.plist"
 fi
-codesign --force --sign - --timestamp=none "$plain"
 ditto --noextattr --norsrc "$plain" "$tuned"
-python3 -B production/macos/metal_profile.py "$tuned"
+python3 -B production/macos/metal_profile.py "$tuned" --universal "$plain"
+codesign --force --sign - --timestamp=none "$plain"
 codesign --force --sign - --timestamp=none "$tuned"
 python3 -B production/macos/verify_bundle.py "$out" | tee "$out/build.json"
 # The validated bundles are immutable and have independent output paths.

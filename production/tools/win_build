@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Headless Windows x86_64 export. Never opens a Godot window.
+# Cross-export the Windows x86_64 base package. A Windows host bakes DXIL.
 set -euo pipefail
 godot=${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}
 output=${1:-"$PWD/dist/windows/NaiwaRacing.exe"}
@@ -10,4 +10,6 @@ mkdir -p "${output:h}"
 "$godot" --headless --audio-driver Dummy --path "$PWD" --export-release Windows "$output"
 test -s "$output"
 test -s "${output:r}.pck"
+print "Base export only. Headless Godot cannot bake D3D12 shaders."
+print "On Windows, use Python 3.14 with production/windows/bake.py and the exported ${output:t} path."
 du -sh "${output:h}"

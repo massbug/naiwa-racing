@@ -1,13 +1,15 @@
 """Validate the two native Godot bundles without loading their executables."""
 import hashlib
+import io
 import json
 from pathlib import Path
 import plistlib
 import subprocess
 import sys
+import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from metal_profile import COUNT, GROUPS
+from metal_profile import COUNT, GROUPS, NAME, OPTIONAL
 from metal_catalog import DIRECTORY, catalog, ensure, load, variants, valid
 
 APP = "奶家国度"
@@ -23,6 +25,23 @@ def digest(path):
         for block in iter(lambda: source.read(1024 * 1024), b""):
             key.update(block)
     return key.hexdigest()
+
+
+def verify_optional(data):
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        names = archive.namelist()
+        ensure(len(names) == len(set(names)) == GROUPS, "Incomplete conditional Metal profile")
+        count = 0
+        for item in archive.infolist():
+            key = item.filename
+            ensure(key.startswith(DIRECTORY) and NAME.fullmatch(key[len(DIRECTORY):])
+                   and item.compress_type == zipfile.ZIP_STORED and 0 < item.file_size < 128 * 1024 * 1024,
+                   "Unexpected file in conditional Metal profile")
+            for shader in variants(archive.read(item)):
+                ensure(valid(shader), "Invalid Metal shader")
+                count += 1
+        ensure(count == COUNT, "Wrong conditional Metal variant count")
+        return count
 
 
 def verify(app, product):
@@ -45,12 +64,15 @@ def verify(app, product):
     entries = catalog(pack)[0]
     ensure({"project.binary", "rally.tscn.remap", "launch.tscn.remap",
             "runtime/main.gdc", "ui/summit.ogg.import"} <= entries.keys(), "Wrong game")
-    groups = count = files = 0
+    groups = count = files = optional = 0
     signature = hashlib.sha256()
     with pack.open("rb") as stream:
         for key, value in sorted(entries.items()):
             data = load(stream, value)
-            if key.startswith(DIRECTORY):
+            if key == OPTIONAL:
+                ensure(product == "universal")
+                optional = verify_optional(data)
+            elif key.startswith(DIRECTORY):
                 groups += 1
                 for shader in variants(data):
                     ensure(valid(shader), "Invalid shader")
@@ -60,7 +82,8 @@ def verify(app, product):
                 files += 1
     ensure((groups, count) == ((GROUPS, COUNT) if product == "m3" else (0, 0)), "Wrong Metal profile")
     subprocess.run(["codesign", "--verify", "--strict", "--all-architectures", app], check=True)
-    return {"game_sha256": signature.hexdigest(), "game_files": files,
+    return {**({"conditional_variants": optional} if optional else {}),
+            "game_sha256": signature.hexdigest(), "game_files": files,
             "version": info["CFBundleShortVersionString"], "build": info["CFBundleVersion"],
             "architectures": sorted(cpu), "minimum_macos": minimum, "product": product,
             "shader_groups": groups, "shader_variants": count, "pack_sha256": digest(pack)}
@@ -69,5 +92,6 @@ def verify(app, product):
 if __name__ == "__main__":
     root = Path(sys.argv[1])
     reports = [verify(root / p / (APP + ".app"), p) for p in PRODUCTS]
+    ensure(reports[0].get("conditional_variants") == COUNT, "Missing conditional profile")
     ensure(reports[0]["game_sha256"] == reports[1]["game_sha256"], "Game assets do not match")
     print(json.dumps(reports, indent=2))
