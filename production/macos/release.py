@@ -103,8 +103,6 @@ def publication_pin(version):
     source = signed_source(version, pin["run"])
     require(source["head_sha"] == pin["commit"], "Unexpected build commit")
     check_tag(version, pin["commit"], False)
-    draft = existing(version, pin["commit"], pin["run"])
-    require(draft and draft["id"] == pin["draft"], "Wrong draft for this build")
     return pin
 
 
@@ -256,6 +254,9 @@ def publish(env):
     if pin:
         commit, run = pin["commit"], pin["run"]
         require(env["SOURCE_RUN"] == run and env["ATTEMPT"] == pin["attempt"], "Wrong source artifacts")
+        # Draft releases are hidden from the read-only prepare job.
+        original = existing(version, commit, run)
+        require(original and original["id"] == pin["draft"], "Wrong draft for this build")
         env = dict(env, GAME_SHA256=pin["game"], WINDOWS_SHA256=pin["windows"], ANDROID_PAYLOAD=pin["payload"])
     from_tag = env["FROM_TAG"] == "true"
     tag = "v" + version

@@ -191,6 +191,8 @@ class ReleaseTest(unittest.TestCase):
         with patch.object(r, "publication_pin", return_value=pin), patch.object(r, "gh", wraps=self.cli) as gh:
             with self.assertRaisesRegex(ValueError, "source artifacts"):
                 r.publish(dict(env, SOURCE_RUN="43"))
+            with patch.dict(pin, draft=99), self.assertRaisesRegex(ValueError, "Wrong draft"):
+                r.publish(env)
             with patch.dict(pin, m3="f" * 64), self.assertRaisesRegex(ValueError, "Signed files"):
                 r.publish(env)
             self.assertFalse(self.uploads)
