@@ -1,8 +1,8 @@
 """Prepare an isolated Godot project with mobile texture import settings."""
+import argparse
 from pathlib import Path
 import re
 import shutil
-import sys
 
 # Legacy terrain maps superseded by Stage.material and Grove.replaces.
 UNUSED = {
@@ -21,15 +21,25 @@ def ignore(directory, names):
     return skipped
 
 
-def stage(root, target):
+def stage(root, target, *, full=False, unsigned=False):
     target.mkdir()
     for path in root.iterdir():
         if path.name in ("ui", "landscape", "race", "runtime", "vehicles", "licenses"):
-            shutil.copytree(path, target / path.name, ignore=ignore)
+            shutil.copytree(path, target / path.name, ignore=None if full else ignore)
         elif path.name in ("project.godot", "export_presets.cfg", "icon.svg", "icon.svg.import",
                           "launch.tscn", "rally.tscn"):
             shutil.copy2(path, target / path.name)
 
+    if unsigned:
+        preset = target / "export_presets.cfg"
+        text, count = re.subn(r"(?m)^package/signed=(true|false)$", "package/signed=false",
+                              preset.read_text())
+        if count != 1:
+            raise ValueError("Expected one Android signing setting")
+        preset.write_text(text)
+
+    if full:
+        return
     for path in (target / "landscape").rglob("*.import"):
         settings = path.read_text()
         if 'importer="texture"' not in settings:
@@ -44,4 +54,8 @@ def stage(root, target):
 
 
 if __name__ == "__main__":
-    stage(Path(__file__).resolve().parents[2], Path(sys.argv[1]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("target", type=Path)
+    parser.add_argument("--full", action="store_true")
+    parser.add_argument("--unsigned", action="store_true")
+    stage(Path(__file__).resolve().parents[2], **vars(parser.parse_args()))

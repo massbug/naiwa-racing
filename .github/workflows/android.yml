@@ -45,6 +45,7 @@ jobs:
             vehicles
             production/tools
             production/macos
+            production/android
       - name: Set package version in the ephemeral checkout
         run: python3 -B production/macos/portable.py stamp "$VERSION"
       - name: Install Godot 4.7.2 Linux headless editor and Android templates
@@ -76,9 +77,7 @@ jobs:
           export/android/java_sdk_path = "${JAVA_HOME_17_X64:-$JAVA_HOME}"
           export/android/android_sdk_path = "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           EOF
-          sed -i 's/^package\/signed=true$/package\/signed=false/' export_presets.cfg
-          grep -qx 'package/signed=false' export_presets.cfg
-          python3 -B production/tools/android_stage.py "$RUNNER_TEMP/mobile"
+          python3 -B production/tools/android_stage.py "$RUNNER_TEMP/mobile" --unsigned
       - uses: ./.github/actions/godot-cache
         with:
           profile: android-arm64
@@ -87,15 +86,37 @@ jobs:
         run: '"$GODOT" --headless --audio-driver Dummy --path "$RUNNER_TEMP/mobile" --import'
       - name: Test races in the mobile project
         run: python3 -B production/tools/run_race_checks.py "$RUNNER_TEMP/mobile"
+      - name: Check Vulkan packaging and identify the pinned mobile profiles
+        id: shaders
+        run: |
+          python3 -B -m unittest discover -s production/android -v
+          echo "key=android-vulkan-v1-${{ hashFiles('production/android/godot-4.7.2-mobile.zip.xz', 'production/android/bake.py', 'production/android/apk.py', 'production/tools/metal_catalog.py') }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: restore
+        with:
+          path: ${{ runner.temp }}/naiwa-shaders/vulkan
+          key: ${{ steps.shaders.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.shaders.outputs.key }}-
       - name: Export an unsigned Android release for offline signing
         id: export
+        env:
+          NAIWA_SHADER_CACHE: ${{ runner.temp }}/naiwa-shaders
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/build"
+          base="$RUNNER_TEMP/base.apk"
           out="$RUNNER_TEMP/build/NaiwaRacing-Android-arm64-unsigned.apk"
-          "$GODOT" --headless --audio-driver Dummy --path "$RUNNER_TEMP/mobile" --export-release Android "$out"
+          "$GODOT" --headless --audio-driver Dummy --path "$RUNNER_TEMP/mobile" --export-release Android "$base"
+          python3 -B production/android/bake.py "$out" --base "$base" --report "$RUNNER_TEMP/vulkan.json"
+          jq -r '"cache=\(.cache)"' "$RUNNER_TEMP/vulkan.json" >> "$GITHUB_OUTPUT"
+          jq -r '"### Android Vulkan · \(.cache) · \(.records) records · FP16/FP32 \(.scenes.fp16)/\(.scenes.fp32) · \(.total_ms) ms · \(.launches) launches"' "$RUNNER_TEMP/vulkan.json" >> "$GITHUB_STEP_SUMMARY"
           sha256sum "$out" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "digest=$(python3 -B production/macos/portable.py payload "$out")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.export.outputs.cache == 'miss'
+        with:
+          path: ${{ runner.temp }}/naiwa-shaders/vulkan
+          key: ${{ steps.restore.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: NaiwaRacing-Android-arm64-unsigned-${{ inputs.version }}

@@ -9,13 +9,29 @@ if [[ "${1:-}" == "--release" ]]; then
   shift
 fi
 project="$PWD"
+full=""
 if [[ "${1:-}" == "--full" ]]; then
+  full="--full"
   shift
-else
+fi
+if [[ -z "$full" || "$mode" == "--export-release" ]]; then
   stage=$(mktemp -d "${TMPDIR:-/tmp}/naiwa-android.XXXXXXXX")
   trap 'rm -rf -- "$stage"' EXIT
   project="$stage/project"
-  python3 production/tools/android_stage.py "$project"
+  if [[ "$mode" == "--export-release" ]]; then
+    : "${GODOT_ANDROID_KEYSTORE_RELEASE_PATH:?}" "${GODOT_ANDROID_KEYSTORE_RELEASE_USER:?}" "${GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD:?}"
+    sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-"$HOME/Library/Android/sdk"}}
+    tools=$(python3 - "$sdk/build-tools" <<'PY'
+from pathlib import Path
+import re, sys
+print(max((p for p in Path(sys.argv[1]).iterdir() if re.fullmatch(r"\d+\.\d+\.\d+", p.name)),
+          key=lambda p: tuple(map(int, p.name.split(".")))))
+PY
+)
+    python3 -B production/tools/android_stage.py "$project" --unsigned ${full:+"$full"}
+  else
+    python3 -B production/tools/android_stage.py "$project"
+  fi
 fi
 godot=${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}
 output=${1:-"$PWD/dist/android/NaiwaRacing.apk"}
@@ -24,6 +40,19 @@ output=${1:-"$PWD/dist/android/NaiwaRacing.apk"}
 mkdir -p "$(dirname "$output")"
 "$godot" --headless --audio-driver Dummy --path "$project" --import
 "$godot" --headless --audio-driver Dummy --path "$project" --script res://race/check.gd
-"$godot" --headless --audio-driver Dummy --path "$project" "$mode" Android "$output"
+if [[ "$mode" == "--export-release" ]]; then
+  "$godot" --headless --audio-driver Dummy --path "$project" "$mode" Android "$stage/base.apk"
+  python3 -B production/android/bake.py "$stage/baked.apk" --base "$stage/base.apk"
+  "$tools/zipalign" -P 16 -f 4 "$stage/baked.apk" "$stage/aligned.apk"
+  "$tools/apksigner" sign --ks "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH" \
+    --ks-key-alias "$GODOT_ANDROID_KEYSTORE_RELEASE_USER" \
+    --ks-pass env:GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD --key-pass env:GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD \
+    --v1-signing-enabled false --v4-signing-enabled false --out "$stage/signed.apk" "$stage/aligned.apk"
+  "$tools/apksigner" verify "$stage/signed.apk"
+  "$tools/zipalign" -c -P 16 4 "$stage/signed.apk"
+  mv "$stage/signed.apk" "$output"
+else
+  "$godot" --headless --audio-driver Dummy --path "$project" "$mode" Android "$output"
+fi
 test -s "$output"
 du -sh "$output"
